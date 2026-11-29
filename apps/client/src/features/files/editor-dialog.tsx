@@ -1,18 +1,11 @@
 import { PanelLeftIcon, ViewIcon, XIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import type { SourceControlRepo } from '@offsite/core/git'
-import {
-  lazy,
-  Suspense,
-  useCallback,
-  useEffect,
-  useEffectEvent,
-  useRef,
-  useState,
-} from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { call } from '@/api/connection'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { DocumentMedia } from '@/features/files/document-media'
 import { DocumentNotice } from '@/features/files/document-notice'
 import {
   type EditorSettings,
@@ -42,10 +35,6 @@ import { SourceControlView } from '@/features/source-control/source-control-view
 import { useRepos } from '@/features/source-control/use-repos'
 import { placePathOf, projectOf, showError, useStore } from '@/lib/store'
 import { cn, drag } from '@/lib/utils'
-
-const ZoomableImage = lazy(async () => ({
-  default: (await import('@/components/zoomable-image')).ZoomableImage,
-}))
 
 export function EditorDialog(props: {
   machine: string
@@ -411,13 +400,11 @@ export function EditorDialog(props: {
                     (modified === null || original === null) && 'hidden'
                   )}
                 />
-                {current?.document.status === 'image' && (
-                  <Suspense>
-                    <ZoomableImage
-                      src={current.document.src}
-                      alt={current.spec.path}
-                    />
-                  </Suspense>
+                {current !== undefined && (
+                  <DocumentMedia
+                    document={current.document}
+                    path={current.spec.path}
+                  />
                 )}
                 <DocumentNotice
                   document={current?.document}

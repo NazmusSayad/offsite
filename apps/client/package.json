@@ -34,6 +34,7 @@
     "media-chrome": "^4.19.3",
     "monaco-editor": "0.57.0",
     "motion": "^14.3.0",
+    "pdfjs-dist": "^6.5.438",
     "pele": "1.13.0",
     "radix-ui": "^1.8.1",
     "react": "^19.3.0",

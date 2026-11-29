@@ -1,10 +1,14 @@
-import type { ReactNode } from 'react'
+import { lazy, type ReactNode, Suspense } from 'react'
 import { AudioPlayer } from '@/components/audio-player'
 import { FileTypeIcon } from '@/components/file-icon'
 import { PreviewDialog, PreviewHeader } from '@/components/preview-dialog'
 import { VideoPlayer } from '@/components/video-player'
 import { ZoomableImage } from '@/components/zoomable-image'
 import { type Preview, usePreview } from '@/lib/preview'
+
+const PdfViewer = lazy(async () => ({
+  default: (await import('@/components/pdf-viewer')).PdfViewer,
+}))
 
 export function FileViewer(props: {
   name: string
@@ -61,6 +65,13 @@ function ViewerBody(props: {
         alt={props.name}
         onClose={props.onClose}
       />
+    )
+  }
+  if (preview.kind === 'pdf') {
+    return (
+      <Suspense>
+        <PdfViewer src={preview.src} />
+      </Suspense>
     )
   }
   if (preview.kind === 'video') {

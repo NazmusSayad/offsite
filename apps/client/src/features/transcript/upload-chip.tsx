@@ -1,3 +1,4 @@
+import { isPdfPath } from '@offsite/core/media'
 import type { FilePreview as FileContent } from '@offsite/core/projects'
 import { call } from '@/api/connection'
 import { FileTypeIcon } from '@/components/file-icon'
@@ -61,7 +62,7 @@ export async function loadMention(
   place: Place,
   path: string
 ): Promise<Preview> {
-  const kind = mediaKind(path)
+  const kind = isPdfPath(path) ? 'pdf' : mediaKind(path)
   if (kind !== null) {
     return { kind, src: await mediaUrl(place, path) }
   }
@@ -75,7 +76,7 @@ export async function loadMention(
 }
 
 async function loadUpload(place: Place, path: string): Promise<Preview> {
-  const kind = mediaKind(path)
+  const kind = isPdfPath(path) ? 'pdf' : mediaKind(path)
   if (kind !== null) {
     return { kind, src: await mediaUrl(place, path) }
   }

@@ -15,6 +15,10 @@ const AudioPlayer = lazy(async () => ({
   default: (await import('@/components/audio-player')).AudioPlayer,
 }))
 
+const PdfThumbnail = lazy(async () => ({
+  default: (await import('@/components/pdf-viewer')).PdfThumbnail,
+}))
+
 const CARD_TEXT_LIMIT = 16 * 1024
 
 export function FilePreview(props: {
@@ -129,6 +133,17 @@ function PreviewCard(props: {
           alt=""
           className="block max-h-[min(30rem,70dvh)] max-w-[min(30rem,90vw)] object-contain"
         />
+      )}
+      {preview.kind === 'pdf' && (
+        <Suspense
+          fallback={
+            <span className="bg-popover text-muted-foreground block px-3 py-2 text-xs">
+              Loading…
+            </span>
+          }
+        >
+          <PdfThumbnail src={preview.src} />
+        </Suspense>
       )}
       {preview.kind === 'video' && (
         <video

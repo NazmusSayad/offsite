@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import path from 'node:path'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
@@ -8,6 +10,11 @@ import { z } from 'zod'
 const devEnv = z.object({
   OFFSITE_DEV_SERVER: z.url({ protocol: /^http$/ }),
 })
+
+const pdfjsRoot = path.dirname(
+  createRequire(import.meta.url).resolve('pdfjs-dist/package.json')
+)
+const pdfjsFolders = ['cmaps', 'iccs', 'standard_fonts', 'wasm']
 
 export default defineConfig({
   define: {
@@ -35,6 +42,36 @@ export default defineConfig({
               '/api': { target: env.data.OFFSITE_DEV_SERVER, ws: true },
             },
           },
+        }
+      },
+    },
+    {
+      name: 'offsite-pdfjs',
+      configureServer: (server) => {
+        server.middlewares.use('/pdfjs/', (request, response, next) => {
+          const name = decodeURIComponent(request.url?.split('?')[0] ?? '')
+          const folder = name.split('/')[1]
+          const file = path.join(pdfjsRoot, path.normalize(name))
+          if (
+            !pdfjsFolders.includes(folder) ||
+            !file.startsWith(path.join(pdfjsRoot, folder) + path.sep)
+          ) {
+            next()
+            return
+          }
+          response.setHeader('content-type', 'application/octet-stream')
+          response.end(readFileSync(file))
+        })
+      },
+      generateBundle() {
+        for (const folder of pdfjsFolders) {
+          for (const name of readdirSync(path.join(pdfjsRoot, folder))) {
+            this.emitFile({
+              type: 'asset',
+              fileName: `pdfjs/${folder}/${name}`,
+              source: readFileSync(path.join(pdfjsRoot, folder, name)),
+            })
+          }
         }
       },
     },
