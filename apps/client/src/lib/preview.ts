@@ -3,7 +3,7 @@ import { errorMessage } from '@/lib/utils'
 
 export type Preview =
   | { kind: 'text'; text: string }
-  | { kind: 'image' | 'video' | 'audio'; src: string }
+  | { kind: 'image' | 'video' | 'audio' | 'pdf'; src: string }
 
 export const TEXT_READ_LIMIT = 1024 * 1024
 

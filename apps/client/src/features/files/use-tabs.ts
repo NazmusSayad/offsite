@@ -1,3 +1,4 @@
+import { isPdfPath } from '@offsite/core/media'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { call } from '@/api/connection'
 import { type Document, documentModels } from '@/features/files/document'
@@ -10,6 +11,7 @@ import {
   type Side,
   type TabSpec,
 } from '@/features/source-control/changes'
+import { mediaUrl } from '@/lib/media'
 import { showError } from '@/lib/store'
 import { errorMessage } from '@/lib/utils'
 
@@ -141,6 +143,23 @@ export function useTabs(props: {
 
   async function read(spec: TabSpec): Promise<Document> {
     try {
+      if (
+        spec.left === null &&
+        spec.right.kind === 'worktree' &&
+        isPdfPath(spec.path)
+      ) {
+        return {
+          status: 'pdf',
+          src: await mediaUrl(
+            {
+              machine: props.machine,
+              projectId: props.projectId,
+              worktreeId: props.worktreeId,
+            },
+            spec.path
+          ),
+        }
+      }
       if (spec.left === null && spec.right.kind === 'worktree') {
         const result = await call(props.machine, 'files.read', {
           projectId: props.projectId,

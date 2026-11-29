@@ -1,5 +1,6 @@
 import { AlertDiamondIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
+import { isPdfPath } from '@offsite/core/media'
 import { lazy, type ReactNode, Suspense, useState } from 'react'
 import { FileTypeIcon } from '@/components/file-icon'
 import { Markdown } from '@/components/markdown/markdown'
@@ -177,7 +178,10 @@ export function ToolPart(props: {
 export function ReadFile(props: { path: string; children: ReactNode }) {
   const selection = useStore((state) => state.selection)
   const [src, setSrc] = useState<string | null>(null)
-  if (selection === null || mediaKind(props.path) !== 'image') {
+  if (
+    selection === null ||
+    (mediaKind(props.path) !== 'image' && !isPdfPath(props.path))
+  ) {
     return props.children
   }
   return (
@@ -196,7 +200,10 @@ export function ReadFile(props: { path: string; children: ReactNode }) {
         <Suspense>
           <FileViewer
             name={props.path}
-            load={async () => ({ kind: 'image', src })}
+            load={async () => ({
+              kind: isPdfPath(props.path) ? 'pdf' : 'image',
+              src,
+            })}
             onClose={() => setSrc(null)}
           />
         </Suspense>

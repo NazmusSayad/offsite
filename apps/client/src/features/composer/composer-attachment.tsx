@@ -1,5 +1,6 @@
 import { FileIcon, XIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
+import { isPdfPath } from '@offsite/core/media'
 import { Node } from '@tiptap/core'
 import {
   NodeViewWrapper,
@@ -153,7 +154,7 @@ async function loadFile(id: string, name: string): Promise<Preview> {
   if (file === undefined) {
     throw new Error(`${name} is no longer saved, attach it again`)
   }
-  const kind = mediaKind(name)
+  const kind = isPdfPath(name) ? 'pdf' : mediaKind(name)
   if (kind !== null) {
     return { kind, src: `data:${file.type};base64,${await readBase64(file)}` }
   }

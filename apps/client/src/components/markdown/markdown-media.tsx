@@ -1,4 +1,4 @@
-import { isHtmlPath } from '@offsite/core/media'
+import { isHtmlPath, isPdfPath } from '@offsite/core/media'
 import {
   createContext,
   type CSSProperties,
@@ -9,6 +9,7 @@ import {
 import { MediaAudio } from '@/components/markdown/media-audio'
 import { MediaHtml } from '@/components/markdown/media-html'
 import { MediaImage, MediaSizedImage } from '@/components/markdown/media-image'
+import { MediaPdf } from '@/components/markdown/media-pdf'
 import { MediaVideo } from '@/components/markdown/media-video'
 import {
   cachedMediaLink,
@@ -35,7 +36,9 @@ export function LocalMedia(props: { path: string; alt: string; raw: string }) {
   const kind =
     message.reply && isHtmlPath(props.path)
       ? 'html'
-      : (mediaKind(props.path) ?? 'image')
+      : isPdfPath(props.path)
+        ? 'pdf'
+        : (mediaKind(props.path) ?? 'image')
   const [media, setMedia] = useState<
     { path: string; link: MediaLink } | { path: string; error: string } | null
   >(() => {
@@ -89,6 +92,8 @@ export function LocalMedia(props: { path: string; alt: string; raw: string }) {
   switch (kind) {
     case 'html':
       return <MediaHtml {...shown} />
+    case 'pdf':
+      return <MediaPdf {...shown} />
     case 'image':
       return (
         <MediaImage

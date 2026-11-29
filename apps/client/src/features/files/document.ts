@@ -11,7 +11,7 @@ export type Document =
       dirty: boolean
       base: string
     }
-  | { status: 'image'; src: string }
+  | { status: 'image' | 'pdf'; src: string }
   | { status: 'large'; size: number; limit: number }
   | { status: 'binary' }
   | { status: 'error'; message: string }

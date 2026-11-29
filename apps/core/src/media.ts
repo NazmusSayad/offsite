@@ -21,3 +21,7 @@ export const mediaTypes = new Map([
 export function isHtmlPath(file: string) {
   return /\.html?$/i.test(file)
 }
+
+export function isPdfPath(file: string) {
+  return /\.pdf$/i.test(file)
+}
