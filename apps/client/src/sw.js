@@ -26,7 +26,9 @@ if (
   import.meta.env.PROD &&
   new URL(self.location.href).searchParams.has('pwa')
 ) {
-  precacheAndRoute(self.__WB_MANIFEST)
+  precacheAndRoute(
+    self.__WB_MANIFEST.filter((entry) => entry.url !== 'manifest.webmanifest')
+  )
   cleanupOutdatedCaches()
   registerRoute(
     new NavigationRoute(createHandlerBoundToURL('/index.html'), {

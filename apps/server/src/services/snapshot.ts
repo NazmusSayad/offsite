@@ -7,7 +7,6 @@ import {
   readLastModels,
   readLastSent,
 } from '../storage/interactions.ts'
-import { readAppIcon } from '../storage/state.ts'
 import { readBookmarks } from './bookmarks.ts'
 import { cleanupState } from './cleanup/cleanup.ts'
 import { outboxPrompts } from './outbox.ts'
@@ -32,7 +31,6 @@ export function syncSnapshot(): SyncSnapshot {
     providers: providerStatuses(),
     activity: activity(),
     terminals: terminalTabs(),
-    appIcon: readAppIcon(),
     bookmarks: readBookmarks(),
     service: serviceState(),
     cleanup: cleanupState(),

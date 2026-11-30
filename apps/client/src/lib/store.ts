@@ -1,4 +1,3 @@
-import type { AppIconId } from '@offsite/core/app-icons'
 import type {
   Bookmark,
   BookmarkRef,
@@ -95,7 +94,6 @@ export type Machine = {
   lastPickedModelByProvider: LastPickedModelForProvider[] | null
   lastMessageAtByAccount: LastMessageAtForAccount[]
   lastPickedEffortByModel: LastPickedEffortForModel[]
-  appIcon: AppIconId | null
   service: ServiceState | null
   cleanup: CleanupState | null
   configError: string | null

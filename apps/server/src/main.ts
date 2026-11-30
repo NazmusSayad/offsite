@@ -14,7 +14,6 @@ import { args } from './args.ts'
 import { findClaude } from './lib/claude/index.ts'
 import { logger } from './lib/log.ts'
 import { proxySocket, serveProxy } from './lib/proxy/proxy.ts'
-import { serveAppIcon } from './services/app-icon.ts'
 import { backfillSessionProviders } from './services/backfill-session-providers.ts'
 import { saveBrowserLogs } from './services/browser-logs.ts'
 import { connectBrowser } from './services/browser/socket.ts'
@@ -48,7 +47,7 @@ import { answerStatus, statusSecret } from './services/service/status.ts'
 import { startService } from './services/service/update.ts'
 import { refreshAll, watchSessions } from './services/sessions.ts'
 import { failUnansweredSideQuests } from './services/side-quests.ts'
-import { contentTypes, publicDir, serveFile } from './services/web-app.ts'
+import { contentTypes, serveFile } from './services/web-app.ts'
 import {
   addCode,
   findDevice,
@@ -222,10 +221,6 @@ function answerRequest(request: IncomingMessage, response: ServerResponse) {
   }
   if (url.pathname.startsWith('/api/notification-icon/')) {
     void serveNotificationIcon(url.pathname, request, response)
-    return
-  }
-  if (url.pathname.startsWith('/api/app-icon/')) {
-    void serveAppIcon(publicDir, url.pathname, response)
     return
   }
   if (url.pathname.startsWith('/api/')) {

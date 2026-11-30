@@ -59,6 +59,21 @@ export function serveFile(
     response.end(page)
     return
   }
+  if (pathname === '/manifest.webmanifest') {
+    response.setHeader('cache-control', 'no-cache')
+    response.setHeader('vary', 'user-agent')
+    const manifest = JSON.parse(readFileSync(file, 'utf8'))
+    if (/\bAndroid\b/.test(request.headers['user-agent'] ?? '')) {
+      manifest.icons.push({
+        src: '/icon-maskable-512.png',
+        sizes: '512x512',
+        type: 'image/png',
+        purpose: 'maskable',
+      })
+    }
+    response.end(JSON.stringify(manifest))
+    return
+  }
   if (file === requested && pathname.startsWith('/assets/')) {
     response.setHeader('cache-control', 'public, max-age=31536000, immutable')
   }

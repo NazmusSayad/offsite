@@ -1,4 +1,3 @@
-import type { AppIconId } from './app-icons.ts'
 import type { Bookmark, BookmarkRef, BookmarkTarget } from './bookmarks.ts'
 import type { CleanupState } from './cleanup.ts'
 import type {
@@ -82,7 +81,6 @@ export type SyncSnapshot = ConfigWithDefaults & {
   providers: ProviderStatus[]
   activity: Record<string, SessionActivity>
   terminals: TerminalTab[]
-  appIcon: AppIconId
   bookmarks: BookmarkRef[]
   service: ServiceState
   cleanup: CleanupState
@@ -95,7 +93,6 @@ export type RpcMethods = PullRequestMethods &
   SideQuestMethods & {
     'config.get': { params: void; result: ConfigWithDefaults }
     'config.save': { params: Config; result: Config }
-    'appIcon.save': { params: AppIconId; result: AppIconId }
     'service.busy': { params: void; result: string[] }
     'service.install': { params: ServiceSettings; result: null }
     'service.update': { params: void; result: null }
@@ -451,7 +448,6 @@ export type ServerEvent =
   | { type: 'lastUsed'; lastUsed: LastPickedModelForProvider[] }
   | { type: 'lastSent'; lastSent: LastMessageAtForAccount[] }
   | { type: 'lastEfforts'; lastEfforts: LastPickedEffortForModel[] }
-  | { type: 'appIcon'; appIcon: AppIconId }
   | { type: 'service'; service: ServiceState }
   | { type: 'cleanup'; cleanup: CleanupState }
   | { type: 'bookmarks'; bookmarks: BookmarkRef[] }

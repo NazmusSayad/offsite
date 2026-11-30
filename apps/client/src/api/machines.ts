@@ -109,7 +109,6 @@ export function restoreMachine(machine: StoredMachine): Machine {
     lastPickedModelByProvider: null,
     lastMessageAtByAccount: [],
     lastPickedEffortByModel: [],
-    appIcon: null,
     service: null,
     cleanup: null,
     configError: null,

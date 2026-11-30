@@ -223,7 +223,6 @@ function resync(machine: string, snapshot: SyncSnapshot) {
       activity: snapshot.activity,
       providers: snapshot.providers,
       terminals: snapshot.terminals,
-      appIcon: snapshot.appIcon,
       service: snapshot.service,
       cleanup: snapshot.cleanup,
       lastMessageAtByAccount: snapshot.lastSent,
@@ -304,9 +303,6 @@ function receive(machine: string, event: ServerEvent) {
       return
     case 'lastEfforts':
       setMachine(machine, { lastPickedEffortByModel: event.lastEfforts })
-      return
-    case 'appIcon':
-      setMachine(machine, { appIcon: event.appIcon })
       return
     case 'service':
       setMachine(machine, { service: event.service })

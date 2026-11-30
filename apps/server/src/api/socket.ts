@@ -94,7 +94,6 @@ import {
 import { readUsage } from '../services/usage.ts'
 import { readDevices } from '../storage/auth.ts'
 import { configInfo } from '../storage/config.ts'
-import { saveAppIcon } from '../storage/state.ts'
 import { gitHandlers } from './git-handlers.ts'
 import { pullRequestHandlers } from './pull-request-handlers.ts'
 import { serviceHandlers } from './service-handlers.ts'
@@ -116,7 +115,6 @@ const handlers: Handlers = {
   ...pullRequestHandlers,
   ...gitHandlers,
   'config.get': () => configInfo(),
-  'appIcon.save': (params) => saveAppIcon(params),
   'config.save': (params) => saveSettings(params),
   'projects.add': async (params) => {
     const project = await addProject(params.path)

@@ -1,12 +1,6 @@
-import {
-  ArrowDown01Icon,
-  Download01Icon,
-  RefreshIcon,
-} from '@hugeicons/core-free-icons'
+import { Download01Icon, RefreshIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { appIcons } from '@offsite/core/app-icons'
 import { schemes } from '@offsite/core/schemes'
-import { Collapsible } from 'radix-ui'
 import { useState } from 'react'
 import { call } from '@/api/connection'
 import { Button } from '@/components/ui/button'
@@ -18,7 +12,6 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
-import { Tooltip } from '@/components/ui/tooltip'
 import { TaskLine } from '@/features/sidebar/service-task-parts'
 import { RestartLine, UpdateLine } from '@/features/sidebar/service-tray'
 import { applyBrowserUpdate, checkBrowserUpdate } from '@/lib/browser-update'
@@ -84,7 +77,6 @@ export function GeneralPage(props: { prefs: Prefs; onRestore: () => void }) {
         </Row>
       </Section>
       <Section title="App">
-        <AppIconRow />
         <CleanupRow />
         <UpdateRow />
       </Section>
@@ -291,80 +283,4 @@ async function checkBrowser() {
     return false
   }
   return checkBrowserUpdate(registration)
-}
-
-function AppIconRow() {
-  const host = useStore((state) =>
-    state.machines.find(
-      (machine) =>
-        machine.listId === 'host' || machine.addresses.includes(location.origin)
-    )
-  )
-  if (host === undefined || host.appIcon === null) {
-    return null
-  }
-  const active = appIcons.find((icon) => icon.id === host.appIcon)
-  if (active === undefined) {
-    throw new Error(`unknown app icon ${host.appIcon}`)
-  }
-
-  return (
-    <Collapsible.Root>
-      <Collapsible.Trigger className="group hover:bg-accent/50 flex min-h-13 w-full items-center gap-3 px-4 py-2.5 text-left">
-        <span className="flex-1 text-sm font-medium">Icon</span>
-        <AppIconTile icon={active} className="size-7" />
-        <span className="text-muted-foreground text-sm">{active.name}</span>
-        <HugeiconsIcon
-          icon={ArrowDown01Icon}
-          className="text-muted-foreground size-4 transition-transform duration-200 group-data-[state=open]:rotate-180 motion-reduce:transition-none"
-        />
-      </Collapsible.Trigger>
-      <Collapsible.Content className="data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down overflow-hidden motion-reduce:animate-none">
-        <div className="grid grid-cols-8 gap-1.5 px-3 pt-1 pb-3 @max-lg:grid-cols-4">
-          {appIcons.map((icon) => (
-            <Tooltip key={icon.id} label={icon.name}>
-              <button
-                type="button"
-                aria-label={icon.name}
-                aria-pressed={active.id === icon.id}
-                className={cn(
-                  'hover:bg-accent flex h-16 items-center justify-center rounded-lg border border-transparent',
-                  active.id === icon.id && 'border-primary bg-accent'
-                )}
-                onClick={() =>
-                  call(host.id, 'appIcon.save', icon.id).catch(showError)
-                }
-              >
-                <AppIconTile icon={icon} className="size-11" />
-              </button>
-            </Tooltip>
-          ))}
-        </div>
-      </Collapsible.Content>
-    </Collapsible.Root>
-  )
-}
-
-function AppIconTile(props: {
-  icon: (typeof appIcons)[number]
-  className: string
-}) {
-  return (
-    <span
-      className={cn(
-        'flex shrink-0 items-center justify-center',
-        props.icon.tile?.shape === 'rounded' && 'rounded-[22%]',
-        props.icon.tile?.shape === 'circle' && 'rounded-full',
-        props.icon.tile !== null && 'ring-border ring-1',
-        props.className
-      )}
-      style={{ background: props.icon.tile?.color }}
-    >
-      <img
-        src="/icon.svg"
-        alt=""
-        style={{ width: `${props.icon.scale * 100}%` }}
-      />
-    </span>
-  )
 }
