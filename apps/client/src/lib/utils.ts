@@ -11,6 +11,11 @@ export const mod = /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘' : 'Ctrl'
 export const touch = window.matchMedia('(pointer: coarse)')
 export const wide = window.matchMedia('(min-width: 768px)')
 
+export function subscribeWide(listener: () => void) {
+  wide.addEventListener('change', listener)
+  return () => wide.removeEventListener('change', listener)
+}
+
 export function splitAtLimit<T>(
   items: T[],
   limit: number,
