@@ -13,18 +13,13 @@ import { DesktopLayout } from '@/features/workspace/desktop'
 import { MobileLayout } from '@/features/workspace/mobile'
 import { useAttentionBadge } from '@/lib/notifications'
 import { getState, showEditor, showPalette, useStore } from '@/lib/store'
-import { wide } from '@/lib/utils'
+import { subscribeWide, wide } from '@/lib/utils'
 
 const EditorDialog = lazy(async () => ({
   default: (await import('@/features/files/editor-dialog')).EditorDialog,
 }))
 
 const paletteKeys = ['mod+k', 'mod+shift+p']
-
-function subscribeWide(listener: () => void) {
-  wide.addEventListener('change', listener)
-  return () => wide.removeEventListener('change', listener)
-}
 
 export function App() {
   const desktop = useSyncExternalStore(subscribeWide, () => wide.matches)
