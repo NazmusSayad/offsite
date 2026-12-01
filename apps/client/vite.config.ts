@@ -80,6 +80,7 @@ export default defineConfig({
       srcDir: 'src',
       filename: 'sw.js',
       injectRegister: false,
+      useCredentials: true,
       devOptions: { enabled: true, type: 'module' },
       includeManifestIcons: false,
       injectManifest: {
