@@ -22,6 +22,11 @@ const changed: Record<Provider, Set<string>> = {
   codex: new Set(),
   opencode: new Set(),
 }
+const checking: Record<Provider, Set<string>> = {
+  claude: new Set(),
+  codex: new Set(),
+  opencode: new Set(),
+}
 const failures = new Set<Provider>()
 let built = Promise.resolve()
 let builtFor = ''
@@ -111,45 +116,47 @@ export async function updateThreads(provider: Provider) {
     await relist(provider)
     return
   }
-  const ids = [...changed[provider]]
-  changed[provider].clear()
+  const ids = [...changed[provider]].filter((id) => !checking[provider].has(id))
   if (ids.length === 0) {
     return
   }
+  for (const id of ids) {
+    changed[provider].delete(id)
+    checking[provider].add(id)
+  }
   await built
   const paths = new Map(places())
-  const results = await Promise.all(
-    ids.map(async (id) => {
-      try {
-        return {
-          id,
-          item: await timeLimit(
-            lookup(provider, id, paths),
-            `${providerName(provider)} did not find session ${id} in time`
-          ),
-        }
-      } catch (error) {
-        log.warn(`could not update ${providerName(provider)} session:`, error)
-        return null
+  await Promise.all(ids.map((id) => updateThread(provider, id, paths)))
+}
+
+async function updateThread(
+  provider: Provider,
+  id: string,
+  paths: Map<string, Place>
+) {
+  try {
+    const item = await timeLimit(
+      lookup(provider, id, paths),
+      `${providerName(provider)} did not find session ${id} in time`
+    )
+    const before = threads[provider].get(id)
+    if (item === null) {
+      threads[provider].delete(id)
+      if (before !== undefined) {
+        broadcast({ type: 'threads' })
       }
-    })
-  )
-  let updated = false
-  for (const result of results) {
-    if (result === null) {
-      continue
+    } else {
+      threads[provider].set(id, item)
+      if (JSON.stringify(before) !== JSON.stringify(item)) {
+        broadcast({ type: 'threads' })
+      }
     }
-    const before = threads[provider].get(result.id)
-    if (result.item === null) {
-      updated ||= before !== undefined
-      threads[provider].delete(result.id)
-      continue
-    }
-    updated ||= JSON.stringify(before) !== JSON.stringify(result.item)
-    threads[provider].set(result.id, result.item)
+  } catch (error) {
+    log.warn(`could not update ${providerName(provider)} session:`, error)
   }
-  if (updated) {
-    broadcast({ type: 'threads' })
+  checking[provider].delete(id)
+  if (changed[provider].has(id)) {
+    await updateThreads(provider)
   }
 }
 
