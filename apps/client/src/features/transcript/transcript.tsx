@@ -40,12 +40,12 @@ import {
   type Row,
 } from '@/features/transcript/timeline'
 import { ContextGroup } from '@/features/transcript/tool-group'
-import { Shimmer } from '@/features/transcript/tool-row'
 import { TurnJumper } from '@/features/transcript/turn-jumper'
 import {
   MessageCopyButton,
   UserMessage,
 } from '@/features/transcript/user-message'
+import { WorkingRow } from '@/features/transcript/working-row'
 import { clock, fullTime } from '@/lib/format'
 import { selectedPrompts } from '@/lib/outbox'
 import { loadEarlier } from '@/lib/sessions'
@@ -377,18 +377,7 @@ function RowContent(props: {
       )
     case 'working':
       return (
-        <div className="text-muted-foreground h-9 pt-3 text-[13px] leading-5 font-medium tracking-[-0.04px]">
-          <Shimmer
-            text={
-              props.compacting
-                ? 'Compacting conversation'
-                : props.sending
-                  ? 'Sending'
-                  : 'Working'
-            }
-            active
-          />
-        </div>
+        <WorkingRow compacting={props.compacting} sending={props.sending} />
       )
     case 'group':
       return (

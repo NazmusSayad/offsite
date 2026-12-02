@@ -285,6 +285,31 @@
   }
 }
 
+@keyframes shimmer {
+  from {
+    mask-position: 100% 0;
+  }
+  to {
+    mask-position: 0% 0;
+  }
+}
+
+@utility shimmer {
+  @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+    color: var(--foreground);
+    mask-image: linear-gradient(
+      90deg,
+      rgb(0 0 0 / 0.55) calc(50% - 5.2ch),
+      black 50%,
+      rgb(0 0 0 / 0.55) calc(50% + 5.2ch)
+    );
+    mask-size: calc(200% + 12.4ch) 100%;
+    mask-position: 100% 0;
+    mask-repeat: no-repeat;
+    animation: shimmer 1.2s linear infinite;
+  }
+}
+
 @keyframes message-sweep {
   from {
     translate: calc(-50% - 8rem) 0;
@@ -307,6 +332,47 @@
       transparent calc(50% + 8rem)
     );
     animation: message-sweep 1.6s linear infinite;
+  }
+}
+
+@keyframes ellipsis-1 {
+  from {
+    visibility: hidden;
+  }
+  25% {
+    visibility: visible;
+  }
+}
+
+@keyframes ellipsis-2 {
+  from {
+    visibility: hidden;
+  }
+  50% {
+    visibility: visible;
+  }
+}
+
+@keyframes ellipsis-3 {
+  from {
+    visibility: hidden;
+  }
+  75% {
+    visibility: visible;
+  }
+}
+
+@utility ellipsis {
+  @media (prefers-reduced-motion: no-preference) {
+    & > :nth-child(1) {
+      animation: ellipsis-1 1.2s step-end infinite;
+    }
+    & > :nth-child(2) {
+      animation: ellipsis-2 1.2s step-end infinite;
+    }
+    & > :nth-child(3) {
+      animation: ellipsis-3 1.2s step-end infinite;
+    }
   }
 }
 
