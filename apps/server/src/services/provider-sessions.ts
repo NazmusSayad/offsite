@@ -1,3 +1,4 @@
+import path from 'node:path'
 import {
   getSessionInfo,
   listSessions,
@@ -27,6 +28,8 @@ export type Found = Omit<Session, 'status' | 'unread'>
 
 const TIME_LIMIT = 10_000
 
+const unlisted = { paths: '', ids: new Set<string>() }
+
 export function timeLimit<T>(work: Promise<T>, message: string) {
   let timer: NodeJS.Timeout | undefined
   return Promise.race([
@@ -55,10 +58,24 @@ async function locate(
     case 'claude': {
       if (paths.size > 1) {
         const item = await getSessionInfo(id)
-        const place = item?.cwd === undefined ? undefined : paths.get(item.cwd)
-        if (item !== undefined && place !== undefined) {
-          return fromClaude(item, place)
+        if (item === undefined) {
+          return null
         }
+        const cwd = item.cwd
+        if (cwd !== undefined) {
+          const place = paths.get(cwd)
+          if (place !== undefined) {
+            return fromClaude(item, place)
+          }
+          if (
+            ![...paths.keys()].some((dir) =>
+              cwd.startsWith(`${dir}${path.sep}`)
+            )
+          ) {
+            return null
+          }
+        }
+        return findListed(id, paths)
       }
       const found = (
         await Promise.all(
@@ -108,6 +125,33 @@ async function locate(
       return place === undefined ? null : fromOpenCode(session, place)
     }
   }
+}
+
+async function findListed(id: string, paths: Map<string, Place>) {
+  const key = JSON.stringify([...paths.keys()])
+  if (unlisted.paths !== key) {
+    unlisted.paths = key
+    unlisted.ids.clear()
+  }
+  if (unlisted.ids.has(id)) {
+    return null
+  }
+  const lists = await Promise.all(
+    [...paths].map(async (entry) => ({
+      place: entry[1],
+      items: await listSessions({ dir: entry[0], includeWorktrees: false }),
+    }))
+  )
+  for (const list of lists) {
+    const item = list.items.find((candidate) => candidate.sessionId === id)
+    if (item !== undefined) {
+      return fromClaude(item, list.place)
+    }
+  }
+  if (unlisted.paths === key) {
+    unlisted.ids.add(id)
+  }
+  return null
 }
 
 function fromClaude(item: SDKSessionInfo, place: Place): Found {
