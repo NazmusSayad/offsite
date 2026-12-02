@@ -430,6 +430,7 @@ function RowContent(props: {
                   : row.text
               }
               streaming={row.streaming}
+              lineBreaks
             />
           </div>
           {row.meta && (
