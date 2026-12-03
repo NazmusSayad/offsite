@@ -709,6 +709,43 @@
   overflow-wrap: anywhere;
 }
 
+[data-stacked] > .chat-markdown-table-scroll {
+  & table {
+    min-width: 0;
+    font-size: inherit;
+  }
+
+  & :is(table, tbody, tr, td) {
+    display: block;
+  }
+
+  & thead {
+    display: none;
+  }
+
+  & tr {
+    padding-block: 0.6rem;
+    border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+  }
+
+  & tr:first-child {
+    padding-top: 0;
+  }
+
+  & td {
+    max-width: none;
+    padding: 0;
+    border: 0;
+    text-align: start !important;
+  }
+
+  & td:not([data-label=''])::before {
+    content: attr(data-label) ': ';
+    color: color-mix(in srgb, var(--foreground) 75%, var(--background));
+    font-weight: 500;
+  }
+}
+
 .chat-markdown hr {
   margin: 1rem 0;
   border-color: var(--border);

@@ -1,5 +1,3 @@
-import { saveBlob } from '@/lib/media'
-
 export const imageFormats = [
   { label: 'PNG', type: 'image/png', extension: 'png' },
   { label: 'WebP', type: 'image/webp', extension: 'webp' },
@@ -22,15 +20,4 @@ export async function elementImage(element: HTMLElement | null, type: string) {
     throw new Error(`This browser cannot create ${type} images`)
   }
   return blob
-}
-
-export async function downloadImage(
-  element: HTMLElement | null,
-  format: (typeof imageFormats)[number],
-  name: string
-) {
-  saveBlob(
-    await elementImage(element, format.type),
-    `${name}.${format.extension}`
-  )
 }

@@ -10,15 +10,13 @@ import {
   Children,
   type ReactNode,
   isValidElement,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react'
+import { flushSync } from 'react-dom'
 import { FileTypeIcon } from '@/components/file-icon'
-import {
-  downloadImage,
-  elementImage,
-  imageFormats,
-} from '@/components/markdown/export-image'
+import { elementImage, imageFormats } from '@/components/markdown/export-image'
 import { PreviewDialog, PreviewHeader } from '@/components/preview-dialog'
 import { Button } from '@/components/ui/button'
 import {
@@ -34,15 +32,52 @@ import { showError } from '@/lib/store'
 import { cn } from '@/lib/utils'
 
 export function MarkdownTable(props: { children: ReactNode }) {
+  const container = useRef<HTMLDivElement>(null)
+  const edge = useRef<HTMLDivElement>(null)
+  const scroll = useRef<HTMLDivElement>(null)
   const table = useRef<HTMLTableElement>(null)
+  const imageTable = useRef<HTMLTableElement>(null)
   const [fullscreen, setFullscreen] = useState(false)
+  const [exporting, setExporting] = useState(false)
   const clipboard = useCopy()
   const copyLabel = clipboard.copied ? 'Copied' : 'Copy table'
+
+  useLayoutEffect(() => {
+    if (edge.current === null) {
+      throw new Error('Table edge is not mounted')
+    }
+    labelCells(table.current)
+    stackIfWide(container.current, scroll.current)
+    const observer = new ResizeObserver(() =>
+      stackIfWide(container.current, scroll.current)
+    )
+    observer.observe(edge.current)
+    return () => observer.disconnect()
+  })
+
+  async function tableImage(type: string) {
+    flushSync(() => setExporting(true))
+    try {
+      return await elementImage(imageTable.current, type)
+    } finally {
+      setExporting(false)
+    }
+  }
+
   return (
-    <div className="chat-markdown-table-container group/table">
-      <div className="chat-markdown-table-scroll">
+    <div
+      ref={container}
+      className="chat-markdown-table-container group/table relative"
+    >
+      <div ref={edge} aria-hidden className="absolute inset-x-0 top-0 h-0" />
+      <div ref={scroll} className="chat-markdown-table-scroll">
         <table ref={table}>{props.children}</table>
       </div>
+      {exporting && (
+        <div aria-hidden className="fixed top-0 left-[-100000px] w-max">
+          <table ref={imageTable}>{props.children}</table>
+        </div>
+      )}
       <div className="mt-0.5 flex items-center justify-end gap-0.5 opacity-0 transition-opacity duration-200 select-none group-hover/table:opacity-100 focus-within:opacity-100 has-aria-expanded:opacity-100 pointer-coarse:opacity-100">
         <Tooltip label="Fullscreen">
           <Button
@@ -97,9 +132,9 @@ export function MarkdownTable(props: { children: ReactNode }) {
               <DropdownMenuItem
                 key={format.type}
                 onSelect={() =>
-                  void downloadImage(table.current, format, 'table').catch(
-                    showError
-                  )
+                  void tableImage(format.type)
+                    .then((blob) => saveBlob(blob, `table.${format.extension}`))
+                    .catch(showError)
                 }
               >
                 Download as {format.label}
@@ -139,11 +174,7 @@ export function MarkdownTable(props: { children: ReactNode }) {
               Copy as CSV
             </DropdownMenuItem>
             <DropdownMenuItem
-              onSelect={() =>
-                void clipboard.copyImage(
-                  elementImage(table.current, 'image/png')
-                )
-              }
+              onSelect={() => void clipboard.copyImage(tableImage('image/png'))}
             >
               Copy as PNG
             </DropdownMenuItem>
@@ -161,6 +192,35 @@ export function MarkdownTable(props: { children: ReactNode }) {
       </PreviewDialog>
     </div>
   )
+}
+
+function labelCells(table: HTMLTableElement | null) {
+  if (table === null) {
+    throw new Error('Table is not mounted')
+  }
+  const headers = [...(table.tHead?.rows[0]?.cells ?? [])].map((cell) =>
+    (cell.textContent ?? '').trim()
+  )
+  for (const body of table.tBodies) {
+    for (const row of body.rows) {
+      for (const [index, cell] of [...row.cells].entries()) {
+        cell.dataset.label = headers[index] ?? ''
+      }
+    }
+  }
+}
+
+function stackIfWide(
+  container: HTMLDivElement | null,
+  scroll: HTMLDivElement | null
+) {
+  if (container === null || scroll === null) {
+    throw new Error('Table is not mounted')
+  }
+  delete container.dataset.stacked
+  if (scroll.scrollWidth > scroll.clientWidth) {
+    container.dataset.stacked = ''
+  }
 }
 
 function tableText(
