@@ -7,7 +7,7 @@ import {
 import type { Item } from '@offsite/core/items'
 import type { RpcMethods, ServerEvent } from '@offsite/core/protocol'
 import { runs } from '../live.ts'
-import { contextTokens, type Message, toMessage } from './content.ts'
+import { contextTokens, type Message, toMessage, userText } from './content.ts'
 import { toItems } from './items.ts'
 import { compactedBefore, loadSession, type Session } from './session-file.ts'
 
@@ -31,9 +31,43 @@ function toolOutputs(entries: SessionStoreEntry[]) {
   return outputs
 }
 
+function commandOutputs(
+  entries: SessionStoreEntry[],
+  times: Map<string, number>
+) {
+  const outputs = new Map<string, Message[]>()
+  for (const entry of entries) {
+    if (
+      entry.type !== 'system' ||
+      entry.subtype !== 'local_command' ||
+      typeof entry.uuid !== 'string' ||
+      typeof entry.parentUuid !== 'string' ||
+      typeof entry.content !== 'string'
+    ) {
+      continue
+    }
+    const output = userText(entry.content)
+    if (output.format !== 'output') {
+      continue
+    }
+    outputs.set(entry.parentUuid, [
+      ...(outputs.get(entry.parentUuid) ?? []),
+      {
+        type: 'assistant',
+        uuid: entry.uuid,
+        time: times.get(entry.uuid) ?? null,
+        content: [{ type: 'text', text: output.text }],
+        parent: null,
+      },
+    ])
+  }
+  return outputs
+}
+
 function mainMessages(disk: SessionMessage[], entries: SessionStoreEntry[]) {
   const times = messageTimes(entries)
   const outputs = toolOutputs(entries)
+  const commands = commandOutputs(entries, times)
   const summaries = new Set(
     entries.flatMap((entry) =>
       entry.isCompactSummary === true && typeof entry.uuid === 'string'
@@ -41,7 +75,7 @@ function mainMessages(disk: SessionMessage[], entries: SessionStoreEntry[]) {
         : []
     )
   )
-  return disk.flatMap((item): Message[] => {
+  const messages = disk.flatMap((item): Message[] => {
     if (item.type === 'system' || item.parent_tool_use_id !== null) {
       return []
     }
@@ -72,6 +106,10 @@ function mainMessages(disk: SessionMessage[], entries: SessionStoreEntry[]) {
       },
     ]
   })
+  return messages.flatMap((message) => [
+    message,
+    ...(commands.get(message.uuid) ?? []),
+  ])
 }
 
 export async function image(sessionId: string, uuid: string, index: number) {
