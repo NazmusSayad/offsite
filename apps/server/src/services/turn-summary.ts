@@ -81,6 +81,7 @@ function action(item: Item) {
     case 'reasoning':
     case 'todo_list':
     case 'received_message':
+    case 'session_message':
     case 'compaction':
     case 'notice':
       return []

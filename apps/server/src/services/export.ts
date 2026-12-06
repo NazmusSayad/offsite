@@ -177,6 +177,10 @@ function itemText(item: Exclude<Item, { kind: 'user' }>, level: number) {
       return level < 1
         ? null
         : `**Message from ${item.sender}:**\n\n${item.text}`
+    case 'session_message':
+      return level < 1
+        ? null
+        : `**Message from another session (${item.sender}):**\n\n${item.text}`
     case 'notice':
       return level < 1 ? null : `_${item.text}_`
     case 'compaction':

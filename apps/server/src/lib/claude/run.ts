@@ -39,9 +39,10 @@ import {
   turnFailed,
 } from './content.ts'
 import { FinishedState } from './finished.ts'
-import { toItems, toRequest } from './items.ts'
+import { toItems } from './items.ts'
 import { recordEventLimits } from './limits.ts'
 import { permissionResult } from './permission.ts'
+import { toRequest } from './requests.ts'
 import { type Input, skillInputs } from './skills.ts'
 import { followStart, followWorktree } from './worktree-follow.ts'
 

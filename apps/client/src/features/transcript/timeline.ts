@@ -13,6 +13,8 @@ export type QuestionItem = Extract<Item, { kind: 'question' }>
 
 export type ReceivedItem = Extract<Item, { kind: 'received_message' }>
 
+export type SessionItem = Extract<Item, { kind: 'session_message' }>
+
 export type Turn = { prompt: UserItem | null; first: boolean; items: Item[] }
 
 export type Row =
@@ -21,6 +23,7 @@ export type Row =
   | { kind: 'group'; key: string; entries: WorkItem[]; live: boolean }
   | { kind: 'agent'; key: string; item: AgentItem; live: boolean }
   | { kind: 'received'; key: string; item: ReceivedItem }
+  | { kind: 'session'; key: string; item: SessionItem }
   | {
       kind: 'assistant'
       key: string
@@ -138,6 +141,8 @@ function rowOf(item: Item, live: boolean, slot: string): Row | null {
       return { kind: 'agent', key: item.id, item, live }
     case 'received_message':
       return { kind: 'received', key: item.id, item }
+    case 'session_message':
+      return { kind: 'session', key: item.id, item }
     case 'plan':
       return { kind: 'plan', key: item.id, plan: item.plan }
     case 'question':

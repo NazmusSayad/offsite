@@ -32,6 +32,7 @@ import { QuestionCard } from '@/features/transcript/question-card'
 import { QuoteButton } from '@/features/transcript/quote-button'
 import { ResumeButton } from '@/features/transcript/resume-button'
 import { useSelectedRows } from '@/features/transcript/selected-rows'
+import { SessionMessage } from '@/features/transcript/session-message'
 import { threadTasks } from '@/features/transcript/tasks'
 import {
   isTool,
@@ -399,6 +400,8 @@ function RowContent(props: {
           onOpen={props.onOpenTask}
         />
       )
+    case 'session':
+      return <SessionMessage item={row.item} />
     case 'received':
       return (
         <ReceivedMessage

@@ -84,6 +84,7 @@ function brief(item: Item): Item {
     case 'notice':
     case 'error':
     case 'received_message':
+    case 'session_message':
       return { ...item, text: item.text.slice(-400) }
     case 'plan':
       return { ...item, plan: item.plan.slice(0, 400) }
