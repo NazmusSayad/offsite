@@ -362,6 +362,7 @@ async function deviceIcon(icon: string | null) {
 
 async function load(source: string) {
   const image = new Image()
+  image.crossOrigin = 'anonymous'
   image.src = source
   await image.decode()
   return image

@@ -17,6 +17,7 @@
   font-weight: normal;
   font-display: block;
   src: url('../fonts/FiraCode-Regular.woff2') format('woff2');
+  unicode-range: U+0000-DFFF, U+F900-EFFFF;
 }
 
 @font-face {
@@ -24,6 +25,15 @@
   font-weight: bold;
   font-display: block;
   src: url('../fonts/FiraCode-Bold.woff2') format('woff2');
+  unicode-range: U+0000-DFFF, U+F900-EFFFF;
+}
+
+@font-face {
+  font-family: 'FiraCode Nerd Font';
+  font-weight: normal bold;
+  font-display: block;
+  src: url('../fonts/FiraCode-Symbols.woff2') format('woff2');
+  unicode-range: U+E000-F8FF, U+F0000-10FFFF;
 }
 
 @theme {

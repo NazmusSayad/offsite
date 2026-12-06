@@ -71,6 +71,7 @@ const longCalls: RpcMethod[] = [
   'cleanup.run',
 ]
 const reusedCalls: RpcMethod[] = [
+  'files.list',
   'git.status',
   'git.changes',
   'git.diff',

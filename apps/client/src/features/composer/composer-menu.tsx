@@ -61,13 +61,14 @@ export function suggestionsFor(
 export function useProjectFiles(
   machine: string,
   projectId: string,
-  worktreeId: string | null
+  worktreeId: string | null,
+  needed: boolean
 ) {
   const status = useStore((state) => machineOf(state, machine).status)
   const [files, setFiles] = useState<string[]>([])
 
   useEffect(() => {
-    if (status !== 'online') {
+    if (status !== 'online' || !needed) {
       return
     }
     let current = true
@@ -82,7 +83,7 @@ export function useProjectFiles(
     return () => {
       current = false
     }
-  }, [machine, projectId, worktreeId, status])
+  }, [machine, projectId, worktreeId, status, needed])
 
   return files
 }

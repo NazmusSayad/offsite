@@ -90,7 +90,12 @@ export function Composer(props: {
     ],
     [images, attachedFiles]
   )
-  const files = useProjectFiles(machine, projectId, worktreeId)
+  const files = useProjectFiles(
+    machine,
+    projectId,
+    worktreeId,
+    text.includes('@')
+  )
   const knownFiles = useMemo(() => new Set(files), [files])
   const [caret, setCaret] = useState(text.length)
   const running = useStore(selectedRunning)

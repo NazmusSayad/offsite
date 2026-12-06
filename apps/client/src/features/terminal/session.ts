@@ -30,7 +30,7 @@ import {
 } from '@/lib/url'
 import { errorMessage } from '@/lib/utils'
 import { unseenAttention } from './attention'
-import { applyStyle, terminalOptions } from './config'
+import { applyStyle, loadSymbols, terminalOptions } from './config'
 import { createSession } from './create-session'
 import { keepPageOpen, showGroup } from './page'
 
@@ -72,6 +72,7 @@ let mounted: number | null = null
 let machine: string | null = null
 let attached = false
 let tabRequested = false
+let symbolsRequested = false
 
 export async function startTerminal() {
   rememberTerminal()
@@ -468,6 +469,19 @@ export function getSession(id: number) {
 
 export function mount(id: number, container: HTMLElement) {
   const terminal = getSession(id)
+  if (!symbolsRequested) {
+    symbolsRequested = true
+    loadSymbols(terminalConfig()).then(
+      () => {
+        const options = currentOptions()
+        for (const session of sessions.values()) {
+          session.setOptions(options)
+        }
+      },
+      (error: unknown) =>
+        log.error('could not load the terminal symbols', error)
+    )
+  }
   container.append(terminal.element)
   terminal.fit()
   for (const other of sessions.values()) {
