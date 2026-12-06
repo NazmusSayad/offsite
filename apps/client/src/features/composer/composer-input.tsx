@@ -12,7 +12,7 @@ import { type MouseEvent, useEffect, useLayoutEffect } from 'react'
 import { sideQuestCommands } from '@/features/side-quests/ask'
 import { skillPill, skillRanges } from '@/lib/skills'
 import { getState, showError } from '@/lib/store'
-import { cn, touch } from '@/lib/utils'
+import { cn, isMac, touch } from '@/lib/utils'
 import { Attachment, DraftContext } from './composer-attachment'
 import { copiedPrompt, copyPrompt, pastePrompt } from './copy'
 import { prepareDraftFiles, useDraft } from './drafts'
@@ -183,21 +183,41 @@ export function ComposerInput(props: {
       if (
         event.defaultPrevented ||
         event.isComposing ||
-        event.ctrlKey ||
-        event.metaKey ||
-        event.altKey ||
-        event.key.length !== 1 ||
-        event.key === ' ' ||
         touch.matches ||
         !editor.isEditable ||
         editor.view.hasFocus() ||
         editor.view.dom.getClientRects().length === 0 ||
-        document.getSelection()?.isCollapsed === false ||
         (event.target instanceof Element &&
           event.target.closest(
             'input, textarea, select, [contenteditable], [role="textbox"], [role="dialog"], [role="alertdialog"], [role="menu"], [role="menubar"], [role="listbox"], [role="combobox"], [role="grid"], [role="tree"], [role="tablist"], [role="radiogroup"], [role="slider"], [role="spinbutton"]'
           ) !== null)
       ) {
+        return
+      }
+      const altGraph = event.getModifierState('AltGraph')
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        !event.altKey &&
+        event.key.toLowerCase() === 'v'
+      ) {
+        editor.view.focus()
+        editor.view.someProp('handleKeyDown', (handle) =>
+          handle(editor.view, event)
+        )
+        return
+      }
+      if (
+        ((event.ctrlKey || event.metaKey) && !altGraph) ||
+        (event.altKey && !isMac && !altGraph) ||
+        document.getSelection()?.isCollapsed === false
+      ) {
+        return
+      }
+      if (event.key === 'Dead' || event.key === 'Process') {
+        editor.view.focus()
+        return
+      }
+      if ([...event.key].length !== 1 || event.key === ' ') {
         return
       }
       event.preventDefault()
