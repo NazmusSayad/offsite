@@ -196,6 +196,7 @@ function conversationLine(item: Item, running: Set<string>) {
     case 'subagent':
     case 'agent_message':
     case 'received_message':
+    case 'session_message':
     case 'compaction':
     case 'error':
       return null

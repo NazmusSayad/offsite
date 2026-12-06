@@ -336,6 +336,7 @@ function stepOf(item: NonNullable<SessionActivity['step']>, cwd: string) {
     case 'agent_message':
       return { icon: glyph(Mail01Icon), label: 'Message', detail: item.summary }
     case 'received_message':
+    case 'session_message':
       return {
         icon: glyph(BubbleChatIncomeIcon),
         label: item.sender,

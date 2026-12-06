@@ -2,7 +2,6 @@ import type {
   BackgroundTask,
   Item,
   ItemStatus,
-  PermissionRequest,
   Question,
   TodoStep,
 } from '@offsite/core/items'
@@ -16,7 +15,10 @@ type ToolResult = Extract<Block, { type: 'tool_result' }>
 const notifications = /<task-notification>([\s\S]*?)<\/task-notification>/g
 
 const receivedMessage =
-  /^(?:Another Claude session sent a message:\s*)?<(agent-message|cross-session-message) from="([^"]*)">([\s\S]*?)<\/\1>/
+  /^(?:Another Claude session sent a message:\s*)?<agent-message from="([^"]*)">([\s\S]*?)<\/agent-message>/
+
+const sessionMessage =
+  /^(?:Another Claude session sent a message:\s*)?<cross-session-message from="([^"]*)"(?: from-name="([^"]*)")?(?: [\w-]+="[^"]*")*>([\s\S]*?)<\/cross-session-message>/
 
 const taskStatuses = new Map<string, ItemStatus>([
   ['completed', 'completed'],
@@ -186,18 +188,29 @@ export function toItems(messages: Message[]): Item[] {
       }
       const received = receivedMessage.exec(block.text)
       if (received !== null) {
-        const owner = owners.get(received[2])
+        const owner = owners.get(received[1])
         const sender = owner === undefined ? null : items[owner]
         items.push({
           id: `${message.uuid}:received`,
           parent: message.parent,
           time: message.time,
           kind: 'received_message',
-          source: received[1] === 'agent-message' ? 'agent' : 'session',
           sender:
-            sender?.kind === 'subagent' ? sender.description : received[2],
+            sender?.kind === 'subagent' ? sender.description : received[1],
           target: sender?.id ?? null,
-          text: received[3].trim(),
+          text: received[2].trim(),
+        })
+        continue
+      }
+      const session = sessionMessage.exec(block.text)
+      if (session !== null) {
+        items.push({
+          id: `${message.uuid}:session`,
+          parent: message.parent,
+          time: message.time,
+          kind: 'session_message',
+          sender: session[2] ?? session[1],
+          text: session[3].trim(),
         })
         continue
       }
@@ -250,44 +263,7 @@ export function toItems(messages: Message[]): Item[] {
   return items
 }
 
-export function toRequest(options: {
-  id: string
-  toolName: string
-  input: Record<string, unknown>
-  title: string | null
-  canAlwaysAllow: boolean
-}): PermissionRequest {
-  switch (options.toolName) {
-    case 'AskUserQuestion':
-      return {
-        id: options.id,
-        kind: 'question',
-        questions: options.input.questions as Question[],
-      }
-    case 'ExitPlanMode':
-      return { id: options.id, kind: 'plan', plan: text(options.input.plan) }
-    default:
-      return {
-        id: options.id,
-        kind: 'approval',
-        title: options.title ?? `Allow ${options.toolName}?`,
-        canAlwaysAllow: options.canAlwaysAllow,
-        item: toolItem(
-          {
-            type: 'tool_use',
-            id: options.id,
-            name: options.toolName,
-            input: options.input,
-          },
-          null,
-          null,
-          () => null
-        ),
-      }
-  }
-}
-
-function toolItem(
+export function toolItem(
   tool: ToolUse,
   parent: string | null,
   time: number | null,
@@ -503,6 +479,6 @@ function applyResult(item: Item, result: ToolResult): Item {
   }
 }
 
-function text(value: unknown) {
+export function text(value: unknown) {
   return typeof value === 'string' ? value : ''
 }

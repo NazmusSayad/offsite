@@ -1,7 +1,4 @@
-import {
-  ArrowRight01Icon,
-  BubbleChatIncomeIcon,
-} from '@hugeicons/core-free-icons'
+import { ArrowRight01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { SUBAGENT_ICON } from '@offsite/core/icons/agents'
 import type { Item } from '@offsite/core/items'
@@ -163,7 +160,7 @@ export function ReceivedMessage(props: {
   const frame = useRef<HTMLFieldSetElement>(null)
   const body = useRef<HTMLDivElement>(null)
   const [long, setLong] = useState(false)
-  const folded = props.item.source === 'agent' && !props.open
+  const folded = !props.open
 
   useLayoutEffect(() => {
     const element = body.current
@@ -191,14 +188,7 @@ export function ReceivedMessage(props: {
       )}
     >
       <legend className="text-muted-foreground -ms-1 flex max-w-full min-w-0 items-center gap-1.5 px-1 text-xs select-none">
-        {props.item.source === 'agent' ? (
-          <SubagentIcon className="size-3.5" />
-        ) : (
-          <HugeiconsIcon
-            icon={BubbleChatIncomeIcon}
-            className="size-3.5 shrink-0"
-          />
-        )}
+        <SubagentIcon className="size-3.5" />
         {target === null ? (
           <span className="text-foreground min-w-0 truncate font-medium">
             {props.item.sender}
