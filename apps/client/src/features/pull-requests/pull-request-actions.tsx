@@ -442,13 +442,13 @@ function MergeIcon(props: { method: MergeMethod; done: boolean }) {
     return <HugeiconsIcon icon={methodLabels[props.method].icon} />
   }
   return (
-    <span className="relative mr-1 inline-flex">
+    <span className="relative inline-flex size-4 shrink-0 items-center justify-center">
       <HugeiconsIcon icon={methodLabels[props.method].icon} />
       <svg
         viewBox="0 0 24 24"
         fill="none"
         aria-hidden
-        className="absolute top-[8.5px] left-[9.5px] size-[13px]"
+        className="absolute top-[7.5px] left-[8px] size-[13px]"
       >
         <path
           d="M5 12.5l4.5 4.5L19 7"
