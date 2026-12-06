@@ -7,6 +7,7 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { CLAUDE_LOGO, OPENCODE_LOGO } from '@offsite/core/icons/providers'
 import { NO_PROJECT, projectColorIndex } from '@offsite/core/projects'
 import type { Provider } from '@offsite/core/providers'
+import { useState } from 'react'
 import { projectOf, useStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
 
@@ -39,6 +40,11 @@ export function ProjectIcon(props: {
   const project = useStore((state) =>
     projectOf(state, props.machine, props.projectId)
   )
+  const online = useStore(
+    (state) =>
+      state.machines.find((machine) => machine.id === props.machine)?.status ===
+      'online'
+  )
   if (props.projectId === NO_PROJECT || project?.scratch === true) {
     return (
       <span
@@ -54,6 +60,7 @@ export function ProjectIcon(props: {
   }
   return (
     <ProjectBadge
+      key={String(online)}
       name={project?.name ?? ''}
       logo={project?.logo ?? null}
       className={props.className}
@@ -125,6 +132,7 @@ export function ProjectBadge(props: {
     .slice(0, 2)
     .join('')
   const index = projectColorIndex(name, colors.length)
+  const [failedLogo, setFailedLogo] = useState<string | null>(null)
 
   return (
     <span
@@ -134,11 +142,12 @@ export function ProjectBadge(props: {
         props.className
       )}
     >
-      {props.logo !== null ? (
+      {props.logo !== null && props.logo !== failedLogo ? (
         <img
           src={props.logo}
           alt=""
           className="size-full rounded-[25%] object-cover"
+          onError={() => setFailedLogo(props.logo)}
         />
       ) : (
         <svg

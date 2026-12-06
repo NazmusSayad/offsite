@@ -18,7 +18,7 @@ import sharp from 'sharp'
 import { logger } from '../lib/log.ts'
 import { db } from '../storage/db.ts'
 import { notificationIcons } from '../storage/schema.ts'
-import { projects } from './projects.ts'
+import { projectLogo, projects } from './projects.ts'
 
 const log = logger.withTag('notification-icons')
 
@@ -166,7 +166,7 @@ function statusSvg(state: NotificationState) {
 async function projectMark(project: Project) {
   const corner = MARK_CENTER - MARK_SIZE / 2
   const box = `x="${corner}" y="${corner}" width="${MARK_SIZE}" height="${MARK_SIZE}"`
-  const logo = project.logo
+  const logo = projectLogo(project.id)
   if (logo !== null && logo.startsWith(WEBP_LOGO)) {
     const png = await sharp(Buffer.from(logo.slice(WEBP_LOGO.length), 'base64'))
       .png()

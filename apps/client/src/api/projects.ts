@@ -5,7 +5,7 @@ import {
   type Worktree,
 } from '@offsite/core/projects'
 import { getState, projectOf, update, useStore, worktreeOf } from '@/lib/store'
-import { call } from './connection'
+import { call, machineUrl } from './connection'
 import { persistMachines } from './machines'
 
 export function useProjectName(machine: string, projectId: string) {
@@ -70,7 +70,14 @@ export function setProjects(machine: string, projects: Project[]) {
   update({
     projects: [
       ...getState().projects.filter((item) => item.machine !== machine),
-      ...projects.map((project) => ({ ...project, machine })),
+      ...projects.map((project) => ({
+        ...project,
+        logo:
+          project.logo === null
+            ? null
+            : `${machineUrl(machine)}${project.logo}`,
+        machine,
+      })),
     ],
   })
   persistMachines()

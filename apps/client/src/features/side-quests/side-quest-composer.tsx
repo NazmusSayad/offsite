@@ -44,7 +44,8 @@ export function SideQuestComposer(props: {
   const files = useProjectFiles(
     props.selection.machine,
     props.selection.projectId,
-    props.selection.worktreeId
+    props.selection.worktreeId,
+    text.includes('@')
   )
   const knownFiles = useMemo(() => new Set(files), [files])
   const [caret, setCaret] = useState(text.length)

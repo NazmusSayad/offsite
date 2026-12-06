@@ -35,6 +35,7 @@ import { loadHttps, removeHttps, saveHttps } from './services/https.ts'
 import { serveNotificationIcon } from './services/notification-icons.ts'
 import { serveNotificationImage } from './services/notification-images.ts'
 import { failInterrupted } from './services/outbox.ts'
+import { serveLogo } from './services/projects.ts'
 import { startPush } from './services/push.ts'
 import { stopAll } from './services/runs.ts'
 import {
@@ -217,6 +218,10 @@ function answerRequest(request: IncomingMessage, response: ServerResponse) {
   }
   if (url.pathname.startsWith('/api/notification-image/')) {
     serveNotificationImage(url.pathname, response)
+    return
+  }
+  if (url.pathname.startsWith('/api/logo/')) {
+    serveLogo(url.pathname, request, response)
     return
   }
   if (url.pathname.startsWith('/api/notification-icon/')) {

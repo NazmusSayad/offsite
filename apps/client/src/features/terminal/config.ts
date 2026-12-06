@@ -25,6 +25,13 @@ export async function applyStyle(config: TerminalPrefs) {
   style.setProperty('--pad-left', `${config.padding.left}px`)
 }
 
+export async function loadSymbols(config: TerminalPrefs) {
+  await document.fonts.load(
+    `${config.font.size}px ${fontFamily(config.font.family)}`,
+    '\ue0b0'
+  )
+}
+
 export function terminalOptions(
   config: TerminalPrefs,
   identity: TerminalIdentity

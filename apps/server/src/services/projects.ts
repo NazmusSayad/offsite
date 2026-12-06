@@ -1,5 +1,6 @@
-import { randomBytes, randomUUID } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { mkdir, readdir, rmdir, stat } from 'node:fs/promises'
+import type { IncomingMessage, ServerResponse } from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import type {
@@ -20,6 +21,8 @@ import { findLogo, prepareLogo } from './logos.ts'
 
 export const scratchRoot = path.join(home, 'scratch')
 
+const LOGO_PREFIX = '/api/logo/'
+
 export function projects(): Project[] {
   const scores = projectScores()
   return db
@@ -37,7 +40,50 @@ export function projects(): Project[] {
     .from(projectsTable)
     .orderBy(projectsTable.position)
     .all()
-    .map((project) => ({ ...project, score: scores.get(project.id) ?? 0 }))
+    .map((project) => ({
+      ...project,
+      logo: project.logo === null ? null : logoPath(project.id, project.logo),
+      score: scores.get(project.id) ?? 0,
+    }))
+}
+
+export function projectLogo(id: string) {
+  const project = db
+    .select({ logo: projectsTable.logo })
+    .from(projectsTable)
+    .where(eq(projectsTable.id, id))
+    .get()
+  return project === undefined ? null : project.logo
+}
+
+export function serveLogo(
+  pathname: string,
+  request: IncomingMessage,
+  response: ServerResponse
+) {
+  const id = pathname.slice(LOGO_PREFIX.length).split('/')[0]
+  const logo = projectLogo(id)
+  const data = logo === null ? null : /^data:([^;,]+);base64,(.*)$/s.exec(logo)
+  if (logo === null || data === null || logoPath(id, logo) !== pathname) {
+    response.statusCode = 404
+    response.end('not found')
+    return
+  }
+  response.setHeader('access-control-allow-origin', '*')
+  response.setHeader('content-type', data[1])
+  response.setHeader('content-security-policy', 'sandbox')
+  response.setHeader('x-content-type-options', 'nosniff')
+  response.setHeader('cache-control', 'private, max-age=31536000, immutable')
+  if (request.method === 'HEAD') {
+    response.end()
+    return
+  }
+  response.end(Buffer.from(data[2], 'base64'))
+}
+
+function logoPath(id: string, logo: string) {
+  const hash = createHash('sha256').update(logo).digest('base64url')
+  return `${LOGO_PREFIX}${id}/${hash.slice(0, 22)}`
 }
 
 export function projectPath(id: string) {
