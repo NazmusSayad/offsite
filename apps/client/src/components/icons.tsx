@@ -5,7 +5,11 @@ import {
 } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { CLAUDE_LOGO, OPENCODE_LOGO } from '@offsite/core/icons/providers'
-import { NO_PROJECT, projectColorIndex } from '@offsite/core/projects'
+import {
+  NO_PROJECT,
+  projectColorIndex,
+  projectInitials,
+} from '@offsite/core/projects'
 import type { Provider } from '@offsite/core/providers'
 import { useState } from 'react'
 import { projectOf, useStore } from '@/lib/store'
@@ -121,17 +125,8 @@ export function ProjectBadge(props: {
   logo: string | null
   className?: string
 }) {
-  const name = props.name.normalize('NFKC').trim()
-  const words = name.match(/[\p{L}\p{N}]+/gu) ?? []
-  const glyphs = Array.from(words[0] ?? 'P')
-  const second =
-    glyphs.slice(1).find((glyph) => /\p{N}/u.test(glyph)) ??
-    (words.length > 1 ? Array.from(words.at(-1) ?? '')[0] : glyphs.at(-1)) ??
-    glyphs[0]
-  const text = Array.from(`${glyphs[0]}${second}`.toUpperCase())
-    .slice(0, 2)
-    .join('')
-  const index = projectColorIndex(name, colors.length)
+  const text = projectInitials(props.name)
+  const index = projectColorIndex(props.name, colors.length)
   const [failedLogo, setFailedLogo] = useState<string | null>(null)
 
   return (

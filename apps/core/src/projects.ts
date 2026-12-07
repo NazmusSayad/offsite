@@ -8,6 +8,20 @@ export function projectColorIndex(name: string, count: number) {
   return index
 }
 
+export function projectInitials(name: string) {
+  const words =
+    name
+      .normalize('NFKC')
+      .trim()
+      .match(/[\p{L}\p{N}]+/gu) ?? []
+  const glyphs = Array.from(words[0] ?? 'P')
+  const second =
+    glyphs.slice(1).find((glyph) => /\p{N}/u.test(glyph)) ??
+    (words.length > 1 ? Array.from(words.at(-1) ?? '')[0] : glyphs.at(-1)) ??
+    glyphs[0]
+  return Array.from(`${glyphs[0]}${second}`.toUpperCase()).slice(0, 2).join('')
+}
+
 export type Project = {
   id: string
   path: string

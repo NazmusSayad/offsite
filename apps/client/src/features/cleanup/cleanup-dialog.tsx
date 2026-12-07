@@ -165,6 +165,8 @@ function itemName(item: CleanupItem) {
       return 'AI-written text log'
     case 'reviewGuides':
       return 'Pull request review guides'
+    case 'notificationIcons':
+      return 'Old notification icons'
   }
 }
 
@@ -189,6 +191,8 @@ function itemDetail(item: CleanupItem, now: number) {
       return `${plural(item.count, 'entry', 'entries')} older than 30 days`
     case 'reviewGuides':
       return `${plural(item.count, 'guide')} older than 30 days`
+    case 'notificationIcons':
+      return `${plural(item.count, 'icon')} from an older version`
   }
 }
 

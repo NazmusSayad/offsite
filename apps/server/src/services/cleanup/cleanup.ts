@@ -8,8 +8,10 @@ import { chatItems, chatTitle, deleteChatItem } from './chats.ts'
 import { deleteOldFiles, fileGroupItem } from './folders.ts'
 import {
   deleteGenerations,
+  deleteOldNotificationIcons,
   deleteReviewGuides,
   generationsItem,
+  notificationIconsItem,
   reviewGuidesItem,
 } from './records.ts'
 import { deleteWorktreeItem, worktreeItems } from './worktrees.ts'
@@ -51,6 +53,7 @@ const savedSchema = z.object({
           'logs',
           'generations',
           'reviewGuides',
+          'notificationIcons',
         ]),
         count: z.number(),
         bytes: z.number(),
@@ -170,6 +173,9 @@ async function findItems(now: number, ids: string[] | null) {
   if (ids === null || ids.includes('reviewGuides')) {
     found.push(reviewGuidesItem(now))
   }
+  if (ids === null || ids.includes('notificationIcons')) {
+    found.push(notificationIconsItem())
+  }
   return found.filter((item) => item !== null)
 }
 
@@ -191,6 +197,9 @@ async function deleteItem(item: CleanupItem, now: number) {
       return
     case 'reviewGuides':
       deleteReviewGuides(now)
+      return
+    case 'notificationIcons':
+      deleteOldNotificationIcons()
   }
 }
 
