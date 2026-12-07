@@ -7,11 +7,7 @@ import {
   Notification01Icon,
   ShieldAlertIcon,
 } from '@hugeicons/core-free-icons'
-import {
-  NO_PROJECT,
-  type Project,
-  projectColorIndex,
-} from '@offsite/core/projects'
+import { NO_PROJECT, type Project } from '@offsite/core/projects'
 import { NOTIFICATION_STATES, type NotificationState } from '@offsite/core/push'
 import { eq } from 'drizzle-orm'
 import sharp from 'sharp'
@@ -22,7 +18,7 @@ import { projectLogo, projects } from './projects.ts'
 
 const log = logger.withTag('notification-icons')
 
-const PREFIX = '/api/notification-icon/v1/'
+const PREFIX = '/api/notification-icon/v2/'
 const SIZE = 192
 const STATUS_SIZE = 157
 const STATUS_STROKE = 1.75
@@ -32,26 +28,6 @@ const MARK_GAP = 8
 const MARK_RADIUS = MARK_SIZE / 4
 const WEBP_LOGO = 'data:image/webp;base64,'
 const SVG_LOGO = 'data:image/svg+xml;'
-const PROJECT_COLORS = [
-  '#9ca3af',
-  '#f87171',
-  '#fb923c',
-  '#fbbf24',
-  '#facc15',
-  '#a3e635',
-  '#4ade80',
-  '#34d399',
-  '#2dd4bf',
-  '#22d3ee',
-  '#38bdf8',
-  '#60a5fa',
-  '#818cf8',
-  '#a78bfa',
-  '#c084fc',
-  '#e879f9',
-  '#f472b6',
-  '#fb7185',
-]
 
 const statuses = {
   done: { icon: CheckmarkCircle03Icon, color: '#94da5b' },
@@ -116,7 +92,8 @@ async function notificationIcon(projectId: string, state: NotificationState) {
   if (saved !== undefined) {
     return saved.image
   }
-  const mark = project === null ? null : await projectMark(project)
+  const mark =
+    project === null ? null : await projectMark(project, statuses[state].color)
   const status = statusSvg(state)
   const cut = MARK_SIZE + MARK_GAP * 2
   const body =
@@ -163,20 +140,19 @@ function statusSvg(state: NotificationState) {
   return `<svg x="${offset}" y="${offset}" width="${STATUS_SIZE}" height="${STATUS_SIZE}" viewBox="0 0 24 24" fill="none">${elements.join('')}</svg>`
 }
 
-async function projectMark(project: Project) {
+async function projectMark(project: Project, color: string) {
   const corner = MARK_CENTER - MARK_SIZE / 2
   const box = `x="${corner}" y="${corner}" width="${MARK_SIZE}" height="${MARK_SIZE}"`
+  const tint = `<filter id="tint"><feFlood flood-color="${color}"/><feComposite in2="SourceAlpha" operator="in"/></filter>`
   const logo = projectLogo(project.id)
   if (logo !== null && logo.startsWith(WEBP_LOGO)) {
     const png = await sharp(Buffer.from(logo.slice(WEBP_LOGO.length), 'base64'))
       .png()
       .toBuffer()
-    return `<clipPath id="logo"><rect ${box} rx="${MARK_RADIUS}"/></clipPath><image ${box} href="data:image/png;base64,${png.toString('base64')}" preserveAspectRatio="xMidYMid slice" clip-path="url(#logo)"/>`
+    return `${tint}<clipPath id="logo"><rect ${box} rx="${MARK_RADIUS}"/></clipPath><image ${box} href="data:image/png;base64,${png.toString('base64')}" preserveAspectRatio="xMidYMid slice" clip-path="url(#logo)" filter="url(#tint)"/>`
   }
   if (logo !== null && logo.startsWith(SVG_LOGO)) {
-    return `<clipPath id="logo"><rect ${box} rx="${MARK_RADIUS}"/></clipPath><image ${box} href="${logo}" preserveAspectRatio="xMidYMid slice" clip-path="url(#logo)"/>`
+    return `${tint}<clipPath id="logo"><rect ${box} rx="${MARK_RADIUS}"/></clipPath><image ${box} href="${logo}" preserveAspectRatio="xMidYMid slice" clip-path="url(#logo)" filter="url(#tint)"/>`
   }
-  const color =
-    PROJECT_COLORS[projectColorIndex(project.name, PROJECT_COLORS.length)]
   return `<rect ${box} rx="${MARK_RADIUS}" fill="${color}"/>`
 }
