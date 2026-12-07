@@ -7,7 +7,11 @@ import {
   Notification01Icon,
   ShieldAlertIcon,
 } from '@hugeicons/core-free-icons'
-import { NO_PROJECT, type Project } from '@offsite/core/projects'
+import {
+  NO_PROJECT,
+  type Project,
+  projectInitials,
+} from '@offsite/core/projects'
 import { NOTIFICATION_STATES, type NotificationState } from '@offsite/core/push'
 import { eq } from 'drizzle-orm'
 import sharp from 'sharp'
@@ -154,5 +158,7 @@ async function projectMark(project: Project, color: string) {
   if (logo !== null && logo.startsWith(SVG_LOGO)) {
     return `${tint}<clipPath id="logo"><rect ${box} rx="${MARK_RADIUS}"/></clipPath><image ${box} href="${logo}" preserveAspectRatio="xMidYMid slice" clip-path="url(#logo)" filter="url(#tint)"/>`
   }
-  return `<rect ${box} rx="${MARK_RADIUS}" fill="${color}"/>`
+  const text = projectInitials(project.name)
+  const scale = MARK_SIZE / 16
+  return `<rect ${box} rx="${MARK_RADIUS}" fill="${color}" fill-opacity="0.14"/><text x="${corner + 8 * scale}" y="${corner + 10.8 * scale}" text-anchor="middle" fill="${color}" font-family="monospace" font-size="${8.25 * scale}" font-weight="700" textLength="${(text.length === 1 ? 6 : 12) * scale}" lengthAdjust="spacingAndGlyphs">${text}</text>`
 }
