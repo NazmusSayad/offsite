@@ -18,6 +18,7 @@ import sharp from 'sharp'
 import { logger } from '../lib/log.ts'
 import { db } from '../storage/db.ts'
 import { notificationIcons } from '../storage/schema.ts'
+import { tintedLogo } from './notification-logo.ts'
 import { projectLogo, projects } from './projects.ts'
 
 const log = logger.withTag('notification-icons')
@@ -30,8 +31,6 @@ const MARK_CENTER = 136
 const MARK_SIZE = 59
 const MARK_GAP = 8
 const MARK_RADIUS = MARK_SIZE / 4
-const WEBP_LOGO = 'data:image/webp;base64,'
-const SVG_LOGO = 'data:image/svg+xml;'
 
 const statuses = {
   done: { icon: CheckmarkCircle03Icon, color: '#94da5b' },
@@ -147,16 +146,10 @@ function statusSvg(state: NotificationState) {
 async function projectMark(project: Project, color: string) {
   const corner = MARK_CENTER - MARK_SIZE / 2
   const box = `x="${corner}" y="${corner}" width="${MARK_SIZE}" height="${MARK_SIZE}"`
-  const tint = `<filter id="tint"><feFlood flood-color="${color}"/><feComposite in2="SourceAlpha" operator="in"/></filter>`
   const logo = projectLogo(project.id)
-  if (logo !== null && logo.startsWith(WEBP_LOGO)) {
-    const png = await sharp(Buffer.from(logo.slice(WEBP_LOGO.length), 'base64'))
-      .png()
-      .toBuffer()
-    return `${tint}<clipPath id="logo"><rect ${box} rx="${MARK_RADIUS}"/></clipPath><image ${box} href="data:image/png;base64,${png.toString('base64')}" preserveAspectRatio="xMidYMid slice" clip-path="url(#logo)" filter="url(#tint)"/>`
-  }
-  if (logo !== null && logo.startsWith(SVG_LOGO)) {
-    return `${tint}<clipPath id="logo"><rect ${box} rx="${MARK_RADIUS}"/></clipPath><image ${box} href="${logo}" preserveAspectRatio="xMidYMid slice" clip-path="url(#logo)" filter="url(#tint)"/>`
+  const png = logo === null ? null : await tintedLogo(logo, color)
+  if (png !== null) {
+    return `<clipPath id="logo"><rect ${box} rx="${MARK_RADIUS}"/></clipPath><image ${box} href="data:image/png;base64,${png.toString('base64')}" clip-path="url(#logo)"/>`
   }
   const text = projectInitials(project.name)
   const scale = MARK_SIZE / 16
