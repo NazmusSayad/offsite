@@ -21,7 +21,13 @@ export type CleanupItem =
     }
   | {
       id: string
-      kind: 'uploads' | 'pasted' | 'logs' | 'generations' | 'reviewGuides'
+      kind:
+        | 'uploads'
+        | 'pasted'
+        | 'logs'
+        | 'generations'
+        | 'reviewGuides'
+        | 'notificationIcons'
       count: number
       bytes: number
     }

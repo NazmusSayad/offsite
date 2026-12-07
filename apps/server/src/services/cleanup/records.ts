@@ -1,6 +1,11 @@
-import { count, lt, sql } from 'drizzle-orm'
+import { count, lt, ne, sql } from 'drizzle-orm'
 import { db } from '../../storage/db.ts'
-import { generations, reviewGuides } from '../../storage/schema.ts'
+import {
+  generations,
+  notificationIcons,
+  reviewGuides,
+} from '../../storage/schema.ts'
+import { ICON_VERSION } from '../notification-icons.ts'
 
 const RECORD_AGE = 30 * 86_400_000
 
@@ -52,10 +57,36 @@ export function reviewGuidesItem(now: number) {
   }
 }
 
+export function notificationIconsItem() {
+  const found = db
+    .select({
+      count: count(),
+      bytes: sql<number>`coalesce(sum(length(${notificationIcons.image})), 0)`,
+    })
+    .from(notificationIcons)
+    .where(ne(notificationIcons.version, ICON_VERSION))
+    .get()
+  if (found === undefined || found.count === 0) {
+    return null
+  }
+  return {
+    id: 'notificationIcons',
+    kind: 'notificationIcons' as const,
+    count: found.count,
+    bytes: found.bytes,
+  }
+}
+
 export function deleteGenerations(now: number) {
   db.delete(generations).where(oldGenerations(now)).run()
 }
 
 export function deleteReviewGuides(now: number) {
   db.delete(reviewGuides).where(oldGuides(now)).run()
+}
+
+export function deleteOldNotificationIcons() {
+  db.delete(notificationIcons)
+    .where(ne(notificationIcons.version, ICON_VERSION))
+    .run()
 }

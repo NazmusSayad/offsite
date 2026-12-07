@@ -7,13 +7,9 @@ import {
   Notification01Icon,
   ShieldAlertIcon,
 } from '@hugeicons/core-free-icons'
-import {
-  NO_PROJECT,
-  type Project,
-  projectInitials,
-} from '@offsite/core/projects'
+import { type Project, projectInitials } from '@offsite/core/projects'
 import { NOTIFICATION_STATES, type NotificationState } from '@offsite/core/push'
-import { eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import sharp from 'sharp'
 import { logger } from '../lib/log.ts'
 import { db } from '../storage/db.ts'
@@ -23,8 +19,8 @@ import { projectLogo, projects } from './projects.ts'
 
 const log = logger.withTag('notification-icons')
 
-const ICON_VERSION = 2
-const ICON_ROUTE = `/api/notification-icon/v${ICON_VERSION}/`
+export const ICON_VERSION = 2
+const ICON_ROUTE = '/api/notification-icon/'
 const ICON_SIZE = 192
 const STATUS_SIZE = 157
 const STATUS_STROKE = 1.75
@@ -45,7 +41,7 @@ export function notificationIconPath(
   projectId: string,
   state: NotificationState
 ) {
-  return `${ICON_ROUTE}${projectId}/${state}`
+  return `${ICON_ROUTE}${projectId}/${state}?version=${ICON_VERSION}`
 }
 
 export async function serveNotificationIcon(
@@ -87,14 +83,18 @@ export async function serveNotificationIcon(
 async function notificationIcon(projectId: string, state: NotificationState) {
   const found = projects().find((item) => item.id === projectId)
   const project = found === undefined || found.scratch ? null : found
-  const key = notificationIconPath(
-    project === null ? NO_PROJECT : project.id,
-    state
-  )
   const saved = db
     .select()
     .from(notificationIcons)
-    .where(eq(notificationIcons.key, key))
+    .where(
+      and(
+        project === null
+          ? isNull(notificationIcons.projectId)
+          : eq(notificationIcons.projectId, project.id),
+        eq(notificationIcons.state, state),
+        eq(notificationIcons.version, ICON_VERSION)
+      )
+    )
     .get()
   if (saved !== undefined) {
     return saved.image
@@ -114,8 +114,9 @@ async function notificationIcon(projectId: string, state: NotificationState) {
     .toBuffer()
   db.insert(notificationIcons)
     .values({
-      key,
       projectId: project === null ? null : project.id,
+      state,
+      version: ICON_VERSION,
       image: png,
     })
     .onConflictDoNothing()
