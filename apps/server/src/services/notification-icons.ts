@@ -18,13 +18,14 @@ import sharp from 'sharp'
 import { logger } from '../lib/log.ts'
 import { db } from '../storage/db.ts'
 import { notificationIcons } from '../storage/schema.ts'
-import { tintedLogo } from './notification-logo.ts'
+import { FAINT_OPACITY, tintedLogo } from './notification-logo.ts'
 import { projectLogo, projects } from './projects.ts'
 
 const log = logger.withTag('notification-icons')
 
-const PREFIX = '/api/notification-icon/v2/'
-const SIZE = 192
+const ICON_VERSION = 2
+const ICON_ROUTE = `/api/notification-icon/v${ICON_VERSION}/`
+const ICON_SIZE = 192
 const STATUS_SIZE = 157
 const STATUS_STROKE = 1.75
 const MARK_CENTER = 136
@@ -44,7 +45,7 @@ export function notificationIconPath(
   projectId: string,
   state: NotificationState
 ) {
-  return `${PREFIX}${projectId}/${state}`
+  return `${ICON_ROUTE}${projectId}/${state}`
 }
 
 export async function serveNotificationIcon(
@@ -52,10 +53,10 @@ export async function serveNotificationIcon(
   request: IncomingMessage,
   response: ServerResponse
 ) {
-  const parts = pathname.slice(PREFIX.length).split('/')
+  const parts = pathname.slice(ICON_ROUTE.length).split('/')
   const state = NOTIFICATION_STATES.find((item) => item === parts[1])
   if (
-    !pathname.startsWith(PREFIX) ||
+    !pathname.startsWith(ICON_ROUTE) ||
     parts.length !== 2 ||
     state === undefined
   ) {
@@ -86,7 +87,10 @@ export async function serveNotificationIcon(
 async function notificationIcon(projectId: string, state: NotificationState) {
   const found = projects().find((item) => item.id === projectId)
   const project = found === undefined || found.scratch ? null : found
-  const key = `${PREFIX}${project === null ? NO_PROJECT : project.id}/${state}`
+  const key = notificationIconPath(
+    project === null ? NO_PROJECT : project.id,
+    state
+  )
   const saved = db
     .select()
     .from(notificationIcons)
@@ -102,10 +106,10 @@ async function notificationIcon(projectId: string, state: NotificationState) {
   const body =
     mark === null
       ? status
-      : `<defs><mask id="cut"><rect width="${SIZE}" height="${SIZE}" fill="#fff"/><rect x="${MARK_CENTER - cut / 2}" y="${MARK_CENTER - cut / 2}" width="${cut}" height="${cut}" rx="${MARK_RADIUS + MARK_GAP}" fill="#000"/></mask></defs><g mask="url(#cut)">${status}</g>${mark}`
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${SIZE}" viewBox="0 0 ${SIZE} ${SIZE}">${body}</svg>`
+      : `<defs><mask id="cut"><rect width="${ICON_SIZE}" height="${ICON_SIZE}" fill="#fff"/><rect x="${MARK_CENTER - cut / 2}" y="${MARK_CENTER - cut / 2}" width="${cut}" height="${cut}" rx="${MARK_RADIUS + MARK_GAP}" fill="#000"/></mask></defs><g mask="url(#cut)">${status}</g>${mark}`
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${ICON_SIZE}" height="${ICON_SIZE}" viewBox="0 0 ${ICON_SIZE} ${ICON_SIZE}">${body}</svg>`
   const png = await sharp(Buffer.from(svg), { density: 144 })
-    .resize(SIZE, SIZE)
+    .resize(ICON_SIZE, ICON_SIZE)
     .png()
     .toBuffer()
   db.insert(notificationIcons)
@@ -139,7 +143,7 @@ function statusSvg(state: NotificationState) {
       })
     return `<${element[0]} ${attributes.join(' ')}/>`
   })
-  const offset = (SIZE - STATUS_SIZE) / 2
+  const offset = (ICON_SIZE - STATUS_SIZE) / 2
   return `<svg x="${offset}" y="${offset}" width="${STATUS_SIZE}" height="${STATUS_SIZE}" viewBox="0 0 24 24" fill="none">${elements.join('')}</svg>`
 }
 
@@ -153,5 +157,5 @@ async function projectMark(project: Project, color: string) {
   }
   const text = projectInitials(project.name)
   const scale = MARK_SIZE / 16
-  return `<rect ${box} rx="${MARK_RADIUS}" fill="${color}" fill-opacity="0.14"/><text x="${corner + 8 * scale}" y="${corner + 10.8 * scale}" text-anchor="middle" fill="${color}" font-family="monospace" font-size="${8.25 * scale}" font-weight="700" textLength="${(text.length === 1 ? 6 : 12) * scale}" lengthAdjust="spacingAndGlyphs">${text}</text>`
+  return `<rect ${box} rx="${MARK_RADIUS}" fill="${color}" fill-opacity="${FAINT_OPACITY}"/><text x="${corner + 8 * scale}" y="${corner + 10.8 * scale}" text-anchor="middle" fill="${color}" font-family="monospace" font-size="${8.25 * scale}" font-weight="700" textLength="${(text.length === 1 ? 6 : 12) * scale}" lengthAdjust="spacingAndGlyphs">${text}</text>`
 }
