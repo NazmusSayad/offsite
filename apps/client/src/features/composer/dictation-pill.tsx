@@ -1,6 +1,7 @@
 import {
   Alert02Icon,
   Loading03Icon,
+  PlayIcon,
   RefreshIcon,
   Tick02Icon,
   XIcon,
@@ -28,9 +29,11 @@ export function DictationPill(props: {
       aria-label={
         state.kind === 'recording'
           ? 'Recording'
-          : state.kind === 'transcribing'
-            ? 'Transcribing'
-            : state.title
+          : state.kind === 'paused'
+            ? 'Paused'
+            : state.kind === 'transcribing'
+              ? 'Transcribing'
+              : state.title
       }
       className={cn(
         'absolute inset-y-0 right-0 left-0 z-10 flex md:-inset-y-px items-center gap-0.5 rounded-full ps-1 shadow-xs motion-safe:starting:[clip-path:inset(0_0_0_calc(100%-2.375rem)_round_9999px)]',
@@ -46,14 +49,14 @@ export function DictationPill(props: {
       <button
         className="text-muted-foreground hover:bg-foreground/10 hover:text-foreground flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full transition-[opacity,background-color,color] delay-100 duration-200 motion-safe:starting:opacity-0"
         title={
-          state.kind === 'recording'
+          state.kind === 'recording' || state.kind === 'paused'
             ? 'Cancel'
             : state.kind === 'transcribing'
               ? 'Cancel transcription'
               : 'Dismiss (Esc)'
         }
         aria-label={
-          state.kind === 'recording'
+          state.kind === 'recording' || state.kind === 'paused'
             ? 'Cancel dictation'
             : state.kind === 'transcribing'
               ? 'Cancel transcription'
@@ -65,6 +68,11 @@ export function DictationPill(props: {
       </button>
       {state.kind === 'recording' && (
         <Meter started={state.started} analyser={state.analyser} />
+      )}
+      {state.kind === 'paused' && (
+        <span className="text-muted-foreground min-w-0 flex-1 cursor-default text-center text-xs font-medium transition-opacity duration-200 motion-safe:starting:opacity-0">
+          Paused
+        </span>
       )}
       {state.kind === 'transcribing' && (
         <div
@@ -96,6 +104,16 @@ export function DictationPill(props: {
           onClick={() => void props.dictation.toggle()}
         >
           <HugeiconsIcon icon={Tick02Icon} className="size-4" strokeWidth={2} />
+        </button>
+      )}
+      {state.kind === 'paused' && (
+        <button
+          className="bg-composer-send text-composer-send-foreground shadow-composer-send/24 hover:bg-composer-send-hover flex size-9.5 shrink-0 cursor-pointer items-center justify-center rounded-full shadow-xs transition-colors"
+          title="Resume recording"
+          aria-label="Resume dictation"
+          onClick={() => void props.dictation.toggle()}
+        >
+          <HugeiconsIcon icon={PlayIcon} className="size-4 fill-current" />
         </button>
       )}
       {state.kind === 'transcribing' && (
