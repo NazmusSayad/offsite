@@ -6,7 +6,7 @@ import {
   SunriseIcon,
   Delete02Icon,
   FileExportIcon,
-  FolderAddIcon,
+  FolderAttachmentIcon,
   MinimizeIcon,
   PencilEdit02Icon,
   PinIcon,
@@ -18,7 +18,6 @@ import {
 import { HugeiconsIcon } from '@hugeicons/react'
 import { useState } from 'react'
 import { machineKey } from '@/api/machines'
-import { updateProject } from '@/api/projects'
 import {
   ContextMenuItem,
   ContextMenuSeparator,
@@ -34,7 +33,7 @@ import { editSession, regenerateTitle, removeSession } from '@/lib/sessions'
 import {
   type MachineSession,
   projectOf,
-  showError,
+  showAttach,
   showExport,
   useStore,
 } from '@/lib/store'
@@ -171,17 +170,9 @@ export function SessionMenuItems(props: {
         Export
       </Item>
       {scratch && (
-        <Item
-          disabled={pending}
-          onSelect={() =>
-            updateProject(session.machine, session.projectId, {
-              scratch: false,
-              name: session.title,
-            }).catch(showError)
-          }
-        >
-          <HugeiconsIcon icon={FolderAddIcon} />
-          Turn into project
+        <Item disabled={pending} onSelect={() => showAttach(session)}>
+          <HugeiconsIcon icon={FolderAttachmentIcon} />
+          Attach to project
         </Item>
       )}
       <Item

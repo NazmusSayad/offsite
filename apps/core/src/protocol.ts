@@ -290,6 +290,10 @@ export type RpcMethods = PullRequestMethods &
       }
       result: { sessionId: string }
     }
+    'sessions.attach': {
+      params: { sessionId: string; projectId: string }
+      result: { sessionId: string }
+    }
     'bookmarks.list': { params: void; result: Bookmark[] }
     'bookmarks.add': { params: BookmarkTarget; result: null }
     'bookmarks.remove': { params: { id: string }; result: null }

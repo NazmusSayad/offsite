@@ -152,6 +152,10 @@ export async function renameOpenCode(sessionId: string, title: string) {
   await (await openCode()).session.update({ sessionID: sessionId, title })
 }
 
+export async function moveOpenCode(sessionId: string, directory: string) {
+  await (await openCode()).session.move({ sessionID: sessionId, directory })
+}
+
 export async function removeOpenCode(sessionId: string) {
   await (await openCode()).session.remove({ sessionID: sessionId })
 }

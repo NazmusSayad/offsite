@@ -18,6 +18,7 @@ import {
   updateAccount,
 } from '../services/accounts.ts'
 import { activityModels } from '../services/activity-models.ts'
+import { attachChat } from '../services/attach-chat.ts'
 import * as bookmarks from '../services/bookmarks.ts'
 import { runtime, sessionContext } from '../services/debug.ts'
 import { ping, transcribe, workflows } from '../services/dictation.ts'
@@ -240,6 +241,7 @@ const handlers: Handlers = {
     publishSessions()
     return result
   },
+  'sessions.attach': (params) => attachChat(params.sessionId, params.projectId),
   'sideQuests.list': (params) => listSideQuests(params.sessionId),
   'sideQuests.ask': (params) => askSideQuest(params),
   'bookmarks.list': () => bookmarks.listBookmarks(),

@@ -117,8 +117,21 @@ export async function renameThread(sessionId: string, name: string) {
   })
 }
 
+export async function archiveThread(sessionId: string) {
+  await server(sessionId).request('thread/archive', { threadId: sessionId })
+}
+
 export async function deleteThread(sessionId: string) {
   await server(sessionId).request('thread/delete', { threadId: sessionId })
+}
+
+export async function moveThread(sessionId: string, cwd: string) {
+  const result = await server(sessionId).request<ThreadStarted>('thread/fork', {
+    threadId: sessionId,
+    cwd,
+    excludeTurns: true,
+  })
+  return result.thread.id
 }
 
 export async function forkThread(sessionId: string, messageId: string) {
