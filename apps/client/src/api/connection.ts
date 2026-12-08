@@ -57,6 +57,7 @@ const longCalls: RpcMethod[] = [
   'sessions.resend',
   'sessions.rewind',
   'sessions.fork',
+  'sessions.attach',
   'git.commit',
   'git.push',
   'git.pullRequest',

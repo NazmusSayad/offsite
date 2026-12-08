@@ -195,12 +195,6 @@ export async function updateProject(id: string, patch: ProjectPatch) {
       .where(eq(notificationIcons.projectId, id))
       .run()
   }
-  if (patch.scratch === false) {
-    db.update(projectsTable)
-      .set({ scratch: false, position: nextPosition() })
-      .where(eq(projectsTable.id, id))
-      .run()
-  }
   if (patch.worktreeSetup !== undefined) {
     const command = patch.worktreeSetup.trim()
     db.update(projectsTable)

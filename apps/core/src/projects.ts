@@ -47,7 +47,6 @@ export type ProjectPatch = {
   logo?: string | null
   pinned?: boolean
   hidden?: boolean
-  scratch?: false
   worktreeSetup?: string
   startInWorktree?: boolean
 }

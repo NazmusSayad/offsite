@@ -134,6 +134,7 @@ export type State = {
     sessionId: string | null
   } | null
   exporting: MachineSession | null
+  attaching: MachineSession | null
   removingWorktree: { machine: string; worktreeId: string } | null
   pairingFailure: string | null
   browserUpdate: boolean
@@ -303,6 +304,10 @@ export function showEditor(editor: State['editor']) {
 
 export function showExport(exporting: MachineSession | null) {
   update({ exporting })
+}
+
+export function showAttach(attaching: MachineSession | null) {
+  update({ attaching })
 }
 
 export function showSettings(settingsOpen: boolean) {

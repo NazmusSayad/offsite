@@ -91,6 +91,7 @@ export function start() {
     settingsPage: 'General',
     editor: null,
     exporting: null,
+    attaching: null,
     removingWorktree: null,
     pairingFailure: null,
     settingsAccount: null,
