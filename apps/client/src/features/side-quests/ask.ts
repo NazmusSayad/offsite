@@ -55,6 +55,13 @@ export function pickSideQuest(
   usePicks.setState({ [machineKey(machine, sessionId)]: questId })
 }
 
+export function moveSideQuestPick(machine: string, from: string, to: string) {
+  const picked = usePicks.getState()[machineKey(machine, from)]
+  if (picked !== undefined) {
+    pickSideQuest(machine, to, picked)
+  }
+}
+
 let focusPending = false
 
 export function takeInputFocus() {

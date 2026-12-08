@@ -1,3 +1,4 @@
+import { deleteSession } from '@anthropic-ai/claude-agent-sdk'
 import type { Session } from '@offsite/core/sessions'
 import { eq } from 'drizzle-orm'
 import { moveClaudeSession } from '../lib/claude/index.ts'
@@ -20,12 +21,7 @@ import { readBookmarks } from './bookmarks.ts'
 import { moveOutboxPrompt, outboxPrompts } from './outbox.ts'
 import { findProject } from './projects.ts'
 import { locked } from './runs.ts'
-import {
-  findSession,
-  publishSessions,
-  refreshSessions,
-  removeSession,
-} from './sessions.ts'
+import { findSession, publishSessions, refreshSessions } from './sessions.ts'
 import { forgetThread, markChanged, updateThreads } from './threads.ts'
 import { unusedWorktree } from './worktree-sessions.ts'
 
@@ -62,12 +58,8 @@ export function attachChat(sessionId: string, projectId: string) {
     carryOver(sessionId, attached, project.id)
     markChanged(session.provider, attached)
     await updateThreads(session.provider)
-    if (session.provider === 'claude') {
-      await removeSession(sessionId)
-    }
-    if (session.provider === 'codex') {
-      await archiveThread(sessionId)
-      forgetThread('codex', sessionId)
+    if (attached !== sessionId) {
+      await dropOriginal(session)
     }
     await unusedWorktree({ projectId: scratch.id, worktreeId: null })
     refreshSessions(session.provider)
@@ -97,6 +89,19 @@ async function moveSession(
   }
 }
 
+// Claude Code and Codex attach a copy, so the original goes once offsite moved
+// everything to the copy. Codex keeps the original archived because the copy
+// still points to it.
+async function dropOriginal(session: Session) {
+  if (session.provider === 'claude') {
+    await deleteSession(session.id)
+  }
+  if (session.provider === 'codex') {
+    await archiveThread(session.id)
+  }
+  forgetThread(session.provider, session.id)
+}
+
 // Moves what offsite keeps for the chat to the attached chat, so only its
 // project changes.
 function carryOver(from: string, to: string, projectId: string) {
@@ -113,19 +118,17 @@ function carryOver(from: string, to: string, projectId: string) {
   if (from === to) {
     return
   }
-  for (const table of [sessions, sessionRenames, sessionOpens]) {
+  for (const table of [
+    sessions,
+    sessionRenames,
+    sessionOpens,
+    sideQuests,
+    bookmarks,
+  ]) {
     db.update(table)
       .set({ sessionId: to })
       .where(eq(table.sessionId, from))
       .run()
   }
-  db.update(sideQuests)
-    .set({ sessionId: to })
-    .where(eq(sideQuests.sessionId, from))
-    .run()
-  db.update(bookmarks)
-    .set({ sessionId: to })
-    .where(eq(bookmarks.sessionId, from))
-    .run()
   broadcast({ type: 'bookmarks', bookmarks: readBookmarks() })
 }

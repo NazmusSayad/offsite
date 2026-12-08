@@ -14,6 +14,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { renameDraft } from '@/features/composer/drafts'
+import { moveSideQuestPick, sideDraftKey } from '@/features/side-quests/ask'
 import { openSession } from '@/lib/sessions'
 import {
   getState,
@@ -93,10 +94,7 @@ function AttachContent(props: {
         projectId: project.id,
       })
       if (result.sessionId !== session.id) {
-        renameDraft(
-          machineKey(session.machine, session.id),
-          machineKey(session.machine, result.sessionId)
-        )
+        moveChatState(session.machine, session.id, result.sessionId)
       }
       props.onAttaching(null)
       showAttach(null)
@@ -199,4 +197,12 @@ function AttachContent(props: {
       )}
     </>
   )
+}
+
+// Claude Code and Codex attach the chat under a new ID, so what this browser
+// keeps for the chat moves to it.
+function moveChatState(machine: string, from: string, to: string) {
+  renameDraft(machineKey(machine, from), machineKey(machine, to))
+  renameDraft(sideDraftKey(machine, from), sideDraftKey(machine, to))
+  moveSideQuestPick(machine, from, to)
 }

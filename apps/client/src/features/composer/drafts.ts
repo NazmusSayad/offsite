@@ -137,7 +137,10 @@ export function moveDraft(from: string, to: string) {
 
 export function renameDraft(from: string, to: string) {
   useDrafts.setState((state) => {
-    const drafts = { ...state.drafts, [to]: getDraft(from) }
+    if (!(from in state.drafts)) {
+      return state
+    }
+    const drafts = { ...state.drafts, [to]: state.drafts[from] }
     delete drafts[from]
     return { drafts }
   })
