@@ -71,6 +71,10 @@ export function Sidebar(props: { className: string; mobile: boolean }) {
   const [inactiveOpen, setInactiveOpen] = useState(false)
   const [inactiveLimit, setInactiveLimit] = useState(DONE_PAGE)
   const [storedWidth, setWidth] = useLocalStorage('sidebarWidth', 256)
+  const [collapsedProjects, setCollapsedProjects] = useLocalStorage<string[]>(
+    'sidebarCollapsedProjects',
+    []
+  )
   const width = Math.max(256, storedWidth)
   const chats = outboxChats(machines)
   const shown = [...chats, ...sessions]
@@ -123,13 +127,15 @@ export function Sidebar(props: { className: string; mobile: boolean }) {
 
   const ordered = grouped
     ? groups.flatMap((group) =>
-        active.filter(
-          (session) =>
-            machineKey(
-              session.machine,
-              groupProject(session.machine, session.projectId)
-            ) === group[0]
-        )
+        collapsedProjects.includes(group[0])
+          ? []
+          : active.filter(
+              (session) =>
+                machineKey(
+                  session.machine,
+                  groupProject(session.machine, session.projectId)
+                ) === group[0]
+            )
       )
     : active
 
@@ -334,6 +340,14 @@ export function Sidebar(props: { className: string; mobile: boolean }) {
                         ) === key
                     )}
                     ordered={ordered}
+                    collapsed={collapsedProjects.includes(key)}
+                    onToggle={() =>
+                      setCollapsedProjects(
+                        collapsedProjects.includes(key)
+                          ? collapsedProjects.filter((item) => item !== key)
+                          : [...collapsedProjects, key]
+                      )
+                    }
                     mobile={props.mobile}
                   />
                 ))
