@@ -291,7 +291,11 @@ export function composerCaret(key: string) {
 
 export function moveComposerCaret(key: string, caret: number, focus: boolean) {
   const editor = mountedEditor(key)
-  editor.commands.setTextSelection(positionOf(editor.state.doc, caret))
+  editor
+    .chain()
+    .setTextSelection(positionOf(editor.state.doc, caret))
+    .scrollIntoView()
+    .run()
   if (focus) {
     editor.view.focus()
   }
