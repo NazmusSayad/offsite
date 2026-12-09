@@ -127,11 +127,21 @@ export type PullRequestMethods = {
     result: PullRequestDetails
   }
   'pulls.diff': {
-    params: { url: string; head: string }
+    params: {
+      projectId: string
+      worktreeId: string | null
+      url: string
+      head: string
+    }
     result: string
   }
   'pulls.image': {
-    params: { url: string; repository: string | null }
+    params: {
+      projectId: string
+      worktreeId: string | null
+      url: string
+      repository: string | null
+    }
     result: string
   }
   'pulls.run': {

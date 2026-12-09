@@ -2,8 +2,8 @@ import { existsSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import type { GitHubRepo } from '@offsite/core/project-setup'
+import { gh } from './gh.ts'
 import { addProject } from './projects.ts'
-import { gh } from './pull-requests.ts'
 
 export async function githubRepos(query: string): Promise<GitHubRepo[]> {
   const text = query.trim()

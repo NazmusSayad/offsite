@@ -83,28 +83,39 @@ export function isGithubAttachment(src: string) {
 }
 
 export function githubMediaUrl(
-  machine: string,
+  place: Place,
   url: string,
   repository: string | null
 ) {
-  const key = `${machine} ${repository} ${url}`
+  const key = JSON.stringify([
+    place.machine,
+    place.projectId,
+    place.worktreeId,
+    repository,
+    url,
+  ])
   const link = githubLinks.get(key)
   if (link !== undefined && link.until > Date.now()) {
     return link.src
   }
-  const src = loadGithubMediaUrl(machine, url, repository)
+  const src = loadGithubMediaUrl(place, url, repository)
   githubLinks.set(key, { src, until: Date.now() + GITHUB_LINK_LIFETIME })
   src.catch(() => githubLinks.delete(key))
   return src
 }
 
 async function loadGithubMediaUrl(
-  machine: string,
+  place: Place,
   url: string,
   repository: string | null
 ) {
-  const token = await call(machine, 'pulls.image', { url, repository })
-  return `${machineUrl(machine)}/api/github-media?${new URLSearchParams({ token })}`
+  const token = await call(place.machine, 'pulls.image', {
+    projectId: place.projectId,
+    worktreeId: place.worktreeId,
+    url,
+    repository,
+  })
+  return `${machineUrl(place.machine)}/api/github-media?${new URLSearchParams({ token })}`
 }
 
 export async function downloadProjectFile(place: Place, path: string) {

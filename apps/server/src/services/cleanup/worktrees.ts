@@ -1,7 +1,5 @@
-import { execFile } from 'node:child_process'
 import { lstat } from 'node:fs/promises'
 import path from 'node:path'
-import { promisify } from 'node:util'
 import type { CleanupItem } from '@offsite/core/cleanup'
 import { eq } from 'drizzle-orm'
 import { z } from 'zod'
@@ -11,6 +9,7 @@ import {
   sessionPlaces,
   worktrees as worktreesTable,
 } from '../../storage/schema.ts'
+import { gh } from '../gh.ts'
 import { git } from '../git.ts'
 import { publishWorktrees, worktrees } from '../project-worktrees.ts'
 import { projects } from '../projects.ts'
@@ -30,7 +29,6 @@ const MERGED_AGE = 3 * DAY
 const PUSHED_AGE = 7 * DAY
 const UNPUSHED_AGE = 30 * DAY
 const GH_TIMEOUT = 60_000
-const run = promisify(execFile)
 const log = logger.withTag('cleanup')
 const mergedSchema = z.array(
   z.object({ mergedAt: z.string(), headRefOid: z.string() })
@@ -140,8 +138,8 @@ function ownRows(folder: string) {
 async function mergedAt(folder: string, branch: string) {
   const head = (await git(folder, ['rev-parse', 'HEAD'])).stdout.trim()
   try {
-    const output = await run(
-      'gh',
+    const output = await gh(
+      folder,
       [
         'pr',
         'list',
@@ -154,14 +152,10 @@ async function mergedAt(folder: string, branch: string) {
         '--limit',
         '20',
       ],
-      {
-        cwd: folder,
-        env: { ...process.env, GH_PROMPT_DISABLED: '1', NO_COLOR: '1' },
-        timeout: GH_TIMEOUT,
-      }
+      GH_TIMEOUT
     )
     const pull = mergedSchema
-      .parse(JSON.parse(output.stdout))
+      .parse(JSON.parse(output))
       .find((item) => item.headRefOid === head)
     return pull === undefined ? null : Date.parse(pull.mergedAt)
   } catch (error) {

@@ -1,10 +1,9 @@
 import { randomBytes } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import os from 'node:os'
 import { pipeline } from 'node:stream/promises'
 import { mediaTypes } from '@offsite/core/media'
 import { isPaired } from '../storage/auth.ts'
-import { gh } from './pull-requests.ts'
+import { gh } from './gh.ts'
 
 const ATTACHMENT_URL =
   /^https:\/\/github\.com\/user-attachments\/assets\/[0-9a-f-]{36}$/i
@@ -15,6 +14,7 @@ const SIGNED_URL =
   /src="(https:\/\/private-user-images\.githubusercontent\.com\/[^"]+)"/
 const PASSED_HEADERS = ['content-length', 'content-range', 'accept-ranges']
 type GithubLink = {
+  folder: string
   url: string
   repository: string | null
   githubToken: string
@@ -25,6 +25,7 @@ type GithubLink = {
 const links = new Map<string, GithubLink>()
 
 export async function linkGithubImage(
+  folder: string,
   url: string,
   repository: string | null,
   device: string | null
@@ -38,6 +39,7 @@ export async function linkGithubImage(
       continue
     }
     if (
+      link.folder === folder &&
       link.url === url &&
       link.repository === repository &&
       link.device === device &&
@@ -46,9 +48,10 @@ export async function linkGithubImage(
       return token
     }
   }
-  const githubToken = (await gh(os.homedir(), ['auth', 'token'])).trim()
+  const githubToken = (await gh(folder, ['auth', 'token'])).trim()
   const token = randomBytes(32).toString('base64url')
   links.set(token, {
+    folder,
     url,
     repository,
     githubToken,

@@ -10,6 +10,7 @@ import path from 'node:path'
 import { promisify } from 'node:util'
 import type { GitRepo } from '@offsite/core/git'
 import { generateText, threadSettings } from './generate-text.ts'
+import { gh } from './gh.ts'
 
 export const DIFF_LIMIT = 80_000
 const UNTRACKED_LIMIT = 100
@@ -132,19 +133,15 @@ export async function pullRequestBranches(cwd: string) {
     throw new Error('Not on a branch')
   }
   const base = (
-    await run(
-      'gh',
-      [
-        'repo',
-        'view',
-        '--json',
-        'defaultBranchRef',
-        '--jq',
-        '.defaultBranchRef.name',
-      ],
-      { cwd }
-    )
-  ).stdout.trim()
+    await gh(cwd, [
+      'repo',
+      'view',
+      '--json',
+      'defaultBranchRef',
+      '--jq',
+      '.defaultBranchRef.name',
+    ])
+  ).trim()
   if (base === head) {
     throw new Error(`${head} is the default branch. Create a branch first.`)
   }
@@ -307,8 +304,15 @@ async function rebaseOnUpstream(cwd: string) {
 }
 
 export function gitError(error: unknown) {
+  const stderr =
+    error instanceof Error && 'stderr' in error ? String(error.stderr) : ''
   return new Error(
-    (error instanceof Error ? error.message : String(error))
+    (stderr.trim() !== ''
+      ? stderr
+      : error instanceof Error
+        ? error.message
+        : String(error)
+    )
       .split('\n')
       .filter(
         (line) =>

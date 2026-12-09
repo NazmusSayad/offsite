@@ -34,24 +34,30 @@ export const pullRequestHandlers: Pick<
       params.fresh
     ),
   'pulls.view': async (params) => {
+    const local = await localRepo(params, params.url)
     const results = await Promise.all([
-      viewPullRequest(params.url, params.fresh),
-      localRepo(params, params.url),
+      viewPullRequest(local ?? placeFolder(params), params.url, params.fresh),
+      local === null ? null : currentBranch(local),
     ])
-    const local = results[1]
-    return {
-      ...results[0],
-      local: local !== null,
-      current: local === null ? null : await currentBranch(local),
-    }
+    return { ...results[0], local: local !== null, current: results[1] }
   },
-  'pulls.diff': (params) => pullRequestDiff(params.url, params.head),
+  'pulls.diff': async (params) =>
+    pullRequestDiff(
+      (await localRepo(params, params.url)) ?? placeFolder(params),
+      params.url,
+      params.head
+    ),
   'pulls.image': (params, client) =>
-    linkGithubImage(params.url, params.repository, client.device),
+    linkGithubImage(
+      placeFolder(params),
+      params.url,
+      params.repository,
+      client.device
+    ),
   'pulls.guide': (params) => reviewGuide(params.url),
   'pulls.writeGuide': async (params) =>
     writeReviewGuide(
-      (await localRepo(params, params.url)) ?? os.homedir(),
+      (await localRepo(params, params.url)) ?? placeFolder(params),
       params.url,
       params.sessionId
     ),
@@ -62,9 +68,19 @@ export const pullRequestHandlers: Pick<
         'This project has no clone of the repository of this pull request'
       )
     }
-    await runPullRequestAction(local ?? os.homedir(), params.url, params.action)
+    await runPullRequestAction(
+      local ?? placeFolder(params),
+      params.url,
+      params.action
+    )
     return null
   },
+}
+
+function placeFolder(place: Place) {
+  return place.projectId === NO_PROJECT
+    ? os.homedir()
+    : placePath(place.projectId, place.worktreeId)
 }
 
 async function localRepo(place: Place, url: string) {

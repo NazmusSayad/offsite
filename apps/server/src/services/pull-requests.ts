@@ -1,7 +1,4 @@
-import { execFile } from 'node:child_process'
-import os from 'node:os'
 import path from 'node:path'
-import { promisify } from 'node:util'
 import type {
   MergeMethod,
   PullRequestAction,
@@ -12,7 +9,8 @@ import type {
   PullRequestList,
   PullRequestSummary,
 } from '@offsite/core/pull-requests'
-import { git, gitError, projectRepos } from './git.ts'
+import { gh } from './gh.ts'
+import { git, projectRepos } from './git.ts'
 import { githubCache } from './github-cache.ts'
 import {
   LIST_QUERY,
@@ -25,7 +23,6 @@ import {
   VIEW_QUERY,
 } from './pull-request-queries.ts'
 
-const run = promisify(execFile)
 const lists = githubCache<string>(30_000, 100)
 const views = githubCache<string>(15_000, 50)
 const diffs = githubCache<string>(Infinity, 30)
@@ -119,6 +116,7 @@ export async function listPullRequests(
 }
 
 export async function viewPullRequest(
+  cwd: string,
   target: string,
   fresh: boolean
 ): Promise<Omit<PullRequestDetails, 'local' | 'current'>> {
@@ -134,8 +132,8 @@ export async function viewPullRequest(
       }
     }
   } = JSON.parse(
-    await views.get(target, fresh, () =>
-      gh(os.homedir(), [
+    await views.get(`${cwd} ${target}`, fresh, () =>
+      gh(cwd, [
         'api',
         'graphql',
         '--hostname',
@@ -194,9 +192,9 @@ export async function viewPullRequest(
   }
 }
 
-export function pullRequestDiff(target: string, head: string) {
+export function pullRequestDiff(cwd: string, target: string, head: string) {
   return diffs.get(`${target}@${head}`, false, () =>
-    gh(os.homedir(), ['pr', 'diff', target, '--color', 'never'])
+    gh(cwd, ['pr', 'diff', target, '--color', 'never'])
   )
 }
 
@@ -286,26 +284,6 @@ async function runAction(
     return
   }
   throw new Error(`unknown pull request action ${JSON.stringify(action)}`)
-}
-
-export async function gh(cwd: string, args: string[]) {
-  try {
-    return (
-      await run('gh', args, {
-        cwd,
-        env: { ...process.env, GH_PROMPT_DISABLED: '1', NO_COLOR: '1' },
-        maxBuffer: 64 * 1024 * 1024,
-      })
-    ).stdout
-  } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-      throw new Error(
-        'GitHub CLI (gh) is not installed. Install it and run gh auth login.',
-        { cause: error }
-      )
-    }
-    throw gitError(error)
-  }
 }
 
 export async function currentBranch(cwd: string) {

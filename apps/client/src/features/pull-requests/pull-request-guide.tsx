@@ -253,6 +253,8 @@ export function PullRequestGuide(props: {
         !writing && (
           <PullRequestFiles
             machine={props.machine}
+            projectId={props.projectId}
+            worktreeId={props.worktreeId}
             url={props.url}
             head={props.head}
             files={props.files}

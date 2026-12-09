@@ -32,6 +32,8 @@ const categories: { value: ReviewGuideCategory; label: string }[] = [
 
 export function PullRequestFiles(props: {
   machine: string
+  projectId: string
+  worktreeId: string | null
   url: string
   head: string
   files: PullRequestDetails['files']
@@ -50,7 +52,15 @@ export function PullRequestFiles(props: {
     let current = true
     async function load() {
       try {
-        await loadDiff(props.machine, props.url, props.head)
+        await loadDiff(
+          {
+            machine: props.machine,
+            projectId: props.projectId,
+            worktreeId: props.worktreeId,
+          },
+          props.url,
+          props.head
+        )
         if (current) {
           setError(null)
         }
@@ -64,7 +74,7 @@ export function PullRequestFiles(props: {
     return () => {
       current = false
     }
-  }, [props.machine, props.url, props.head])
+  }, [props.machine, props.projectId, props.worktreeId, props.url, props.head])
 
   if (error !== null) {
     return (

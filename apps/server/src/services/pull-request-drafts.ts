@@ -1,10 +1,7 @@
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
 import type { PullRequestDraft } from '@offsite/core/git'
 import { generateText, threadSettings } from './generate-text.ts'
+import { gh } from './gh.ts'
 import { commit, DIFF_LIMIT, git, gitStatus, push } from './git.ts'
-
-const run = promisify(execFile)
 
 const PULL_REQUEST_INSTRUCTIONS = `You write GitHub pull requests as Markdown.
 
@@ -53,25 +50,21 @@ export async function preparePullRequest(
     await push(cwd)
   }
   const open = (
-    await run(
-      'gh',
-      [
-        'pr',
-        'list',
-        '--head',
-        head,
-        '--base',
-        base,
-        '--state',
-        'open',
-        '--json',
-        'url',
-        '--jq',
-        '.[0].url // ""',
-      ],
-      { cwd }
-    )
-  ).stdout.trim()
+    await gh(cwd, [
+      'pr',
+      'list',
+      '--head',
+      head,
+      '--base',
+      base,
+      '--state',
+      'open',
+      '--json',
+      'url',
+      '--jq',
+      '.[0].url // ""',
+    ])
+  ).trim()
   if (open !== '') {
     return { kind: 'open', url: open }
   }
@@ -120,25 +113,21 @@ export async function createPullRequest(
   request: { base: string; head: string; title: string; body: string }
 ) {
   const url = (
-    await run(
-      'gh',
-      [
-        'pr',
-        'create',
-        '--title',
-        request.title,
-        '--body',
-        request.body,
-        '--base',
-        request.base,
-        '--head',
-        request.head,
-        '--assignee',
-        '@me',
-      ],
-      { cwd }
-    )
-  ).stdout
+    await gh(cwd, [
+      'pr',
+      'create',
+      '--title',
+      request.title,
+      '--body',
+      request.body,
+      '--base',
+      request.base,
+      '--head',
+      request.head,
+      '--assignee',
+      '@me',
+    ])
+  )
     .trim()
     .split('\n')
     .at(-1)

@@ -52,14 +52,19 @@ export function useDiff(machine: string, url: string, head: string) {
   return useCached(diffs, diffKey(machine, url, head))
 }
 
-export async function loadDiff(machine: string, url: string, head: string) {
-  const key = diffKey(machine, url, head)
+export async function loadDiff(place: Place, url: string, head: string) {
+  const key = diffKey(place.machine, url, head)
   const loaded = diffs.get(key)
   if (loaded !== undefined) {
     return loaded
   }
   return diffs.load(key, false, async () => {
-    const patch = await call(machine, 'pulls.diff', { url, head })
+    const patch = await call(place.machine, 'pulls.diff', {
+      projectId: place.projectId,
+      worktreeId: place.worktreeId,
+      url,
+      head,
+    })
     return patch.trim() === ''
       ? []
       : parsePatchFiles(patch, {
