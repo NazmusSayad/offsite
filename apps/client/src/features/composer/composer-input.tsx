@@ -291,11 +291,20 @@ export function composerCaret(key: string) {
 
 export function moveComposerCaret(key: string, caret: number, focus: boolean) {
   const editor = mountedEditor(key)
-  editor
-    .chain()
-    .setTextSelection(positionOf(editor.state.doc, caret))
-    .scrollIntoView()
-    .run()
+  const position = positionOf(editor.state.doc, caret)
+  editor.commands.setTextSelection(position)
+  const box = editor.view.dom.parentElement
+  if (box === null) {
+    throw new Error('The composer is not mounted')
+  }
+  const rect = editor.view.coordsAtPos(position)
+  const bounds = box.getBoundingClientRect()
+  if (rect.bottom > bounds.bottom) {
+    box.scrollTop += rect.bottom - bounds.bottom
+  }
+  if (rect.top < bounds.top) {
+    box.scrollTop -= bounds.top - rect.top
+  }
   if (focus) {
     editor.view.focus()
   }
