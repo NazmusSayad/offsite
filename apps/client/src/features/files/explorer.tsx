@@ -1,47 +1,42 @@
 import {
-  ChevronRightIcon,
   ChevronsDownUpIcon,
   FileAddIcon,
-  Folder01Icon,
   FolderAddIcon,
-  FolderClosedIcon,
   RefreshCwIcon,
-  Delete02Icon,
 } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import {
   type Dispatch,
   type ReactNode,
   type SetStateAction,
-  useEffect,
   useMemo,
   useRef,
   useState,
 } from 'react'
 import { call } from '@/api/connection'
-import { FileTypeIcon } from '@/components/file-icon'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
+import { AlertDialog, AlertDialogContent } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu'
+import { DeletePrompt } from '@/features/files/explorer-delete'
 import { ExplorerMenu } from '@/features/files/explorer-menu'
-import { NameInput } from '@/features/files/name-input'
+import { ExplorerInput, ExplorerRow } from '@/features/files/explorer-row'
+import {
+  buildTree,
+  outermost,
+  type Row,
+  visibleRows,
+  withAncestors,
+} from '@/features/files/explorer-tree'
+import { uploadEntries } from '@/features/files/explorer-upload'
+import { useExplorerDrag } from '@/features/files/use-explorer-drag'
+import { useExplorerEntries } from '@/features/files/use-explorer-entries'
+import { useExplorerSelection } from '@/features/files/use-explorer-selection'
 import { showError } from '@/lib/store'
-import { cn, errorMessage } from '@/lib/utils'
-
-type Folder = { folders: Map<string, Folder>; files: string[] }
+import { cn } from '@/lib/utils'
 
 export type Entry = { path: string; folder: boolean }
 
@@ -58,78 +53,142 @@ export function Explorer(props: {
   expanded: string[]
   onExpanded: Dispatch<SetStateAction<string[]>>
   active: string | null
-  onOpen: (path: string) => void
+  onOpen: (path: string, focus: boolean) => void
   onPreview: (path: string) => void
   onRenamed: (from: string, to: string) => void
   onDeleted: (path: string) => void
+  onFindInFolder: (folder: string) => void
 }) {
-  const [entries, setEntries] = useState<{
-    files: string[]
-    folders: string[]
-  } | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [version, setVersion] = useState(0)
-  const [selected, setSelected] = useState<string | null>(null)
+  const place = {
+    machine: props.machine,
+    projectId: props.projectId,
+    worktreeId: props.worktreeId,
+  }
+  const listing = useExplorerEntries(
+    props.machine,
+    props.projectId,
+    props.worktreeId
+  )
+  const entries = listing.entries
   const [menu, setMenu] = useState<Entry>({ path: '', folder: true })
   const [editing, setEditing] = useState<Editing | null>(null)
-  const [deleting, setDeleting] = useState<Entry | null>(null)
+  const [deleting, setDeleting] = useState<{
+    entries: Entry[]
+    open: boolean
+  } | null>(null)
+  const [clipboard, setClipboard] = useState<{
+    paths: string[]
+    cut: boolean
+  } | null>(null)
+  const container = useRef<HTMLDivElement>(null)
+  const uploader = useRef<HTMLInputElement>(null)
+  const uploadFolder = useRef('')
   const pending = useRef<(() => void) | null>(null)
-
-  useEffect(() => {
-    let current = true
-    call(props.machine, 'files.entries', {
-      projectId: props.projectId,
-      worktreeId: props.worktreeId,
-    }).then(
-      (result) => {
-        if (!current) {
-          return
-        }
-        setEntries(result)
-        setError(null)
-      },
-      (caught: unknown) => {
-        if (current) {
-          setError(errorMessage(caught))
-        }
-      }
-    )
-    return () => {
-      current = false
-    }
-  }, [props.machine, props.projectId, props.worktreeId, version])
-
   const tree = useMemo(
     () => buildTree(entries?.files ?? [], entries?.folders ?? []),
     [entries]
   )
-  const highlighted = selected ?? props.active
+  const rows = useMemo(
+    () => visibleRows(tree, new Set(props.expanded)),
+    [tree, props.expanded]
+  )
+  const folders = useMemo(() => new Set(entries?.folders), [entries])
+  const selected = useExplorerSelection({
+    container,
+    rows,
+    active: props.active,
+    expanded: props.expanded,
+    onOpen: open,
+    onToggle: toggle,
+    onRename: (row) =>
+      setEditing({ kind: 'rename', path: row.path, folder: row.folder }),
+    onDelete: (paths) => setDeleting({ entries: entriesOf(paths), open: true }),
+    onClipboard: (paths, cut) => setClipboard({ paths, cut }),
+    onPaste: () => paste(target),
+    onEscape: () => {
+      if (clipboard?.cut === true) {
+        setClipboard(null)
+      }
+    },
+  })
+  const selection = selected.selection
+  const focused = selected.focused
   const target =
-    selected ?? (props.active === null ? '' : parentOf(props.active))
+    focused === null ? '' : folders.has(focused) ? focused : parentOf(focused)
+  const dragging = useExplorerDrag({
+    expanded: props.expanded,
+    onExpanded: props.onExpanded,
+    onDrop: (drop) => {
+      expand(drop.folder)
+      const paths = drop.paths
+      void run(() =>
+        paths === null
+          ? uploadEntries(place, drop.entries, drop.folder)
+          : drop.copy
+            ? copy(paths, drop.folder)
+            : move(paths, drop.folder)
+      )
+    },
+  })
+  const dropTarget = dragging.target
+
+  function entriesOf(paths: string[]) {
+    return paths.map((path) => ({ path, folder: folders.has(path) }))
+  }
+
+  function toggle(path: string) {
+    props.onExpanded((current) =>
+      current.includes(path)
+        ? current.filter((item) => item !== path)
+        : [...current, path]
+    )
+  }
+
+  function expand(folder: string) {
+    props.onExpanded((current) => withAncestors(current, folder))
+  }
+
+  function open(row: Row, focus: boolean) {
+    if (row.folder) {
+      toggle(row.path)
+      return
+    }
+    props.onOpen(row.path, focus)
+  }
 
   function startCreate(parent: string, folder: boolean) {
-    const parts = parent === '' ? [] : parent.split('/')
-    props.onExpanded([
-      ...new Set([
-        ...props.expanded,
-        ...parts.map((_, index) => parts.slice(0, index + 1).join('/')),
-      ]),
-    ])
+    expand(parent)
     setEditing({ kind: 'create', parent, folder })
+  }
+
+  function stopEditing() {
+    setEditing(null)
+    if (container.current?.contains(document.activeElement) === true) {
+      container.current.focus()
+    }
+  }
+
+  async function run(task: () => Promise<unknown>) {
+    try {
+      await task()
+    } catch (caught) {
+      showError(caught)
+    }
+    listing.refresh()
   }
 
   async function commit(value: string) {
     if (editing === null) {
       return
     }
-    setEditing(null)
+    stopEditing()
     const name = value.trim()
     if (name === '') {
       return
     }
-    try {
+    await run(async () => {
       if (editing.kind === 'create') {
-        const path = editing.parent === '' ? name : `${editing.parent}/${name}`
+        const path = childPath(editing.parent, name)
         await call(props.machine, 'files.create', {
           projectId: props.projectId,
           worktreeId: props.worktreeId,
@@ -140,12 +199,11 @@ export function Explorer(props: {
           props.onExpanded((current) => [...current, path])
         }
         if (!editing.folder) {
-          props.onOpen(path)
+          props.onOpen(path, true)
         }
       }
       if (editing.kind === 'rename' && name !== baseName(editing.path)) {
-        const parent = parentOf(editing.path)
-        const to = parent === '' ? name : `${parent}/${name}`
+        const to = childPath(parentOf(editing.path), name)
         await call(props.machine, 'files.rename', {
           projectId: props.projectId,
           worktreeId: props.worktreeId,
@@ -153,132 +211,110 @@ export function Explorer(props: {
           to,
         })
         props.onRenamed(editing.path, to)
+        selected.pick(to)
       }
-      setVersion((current) => current + 1)
-    } catch (caught) {
-      showError(caught)
+    })
+  }
+
+  async function move(paths: string[], folder: string) {
+    for (const path of outermost(paths)) {
+      const to = childPath(folder, baseName(path))
+      if (to !== path) {
+        await call(props.machine, 'files.rename', {
+          projectId: props.projectId,
+          worktreeId: props.worktreeId,
+          path,
+          to,
+        })
+        props.onRenamed(path, to)
+      }
     }
   }
 
-  async function remove(entry: Entry) {
-    try {
-      await call(props.machine, 'files.delete', {
+  async function copy(paths: string[], folder: string) {
+    for (const path of outermost(paths)) {
+      await call(props.machine, 'files.copy', {
         projectId: props.projectId,
         worktreeId: props.worktreeId,
-        path: entry.path,
+        path,
+        folder,
       })
-      props.onDeleted(entry.path)
-      setVersion((current) => current + 1)
-    } catch (caught) {
-      showError(caught)
     }
   }
 
-  function inputRow(depth: number, folder: boolean, initial: string) {
+  function paste(folder: string) {
+    if (clipboard === null) {
+      return
+    }
+    if (clipboard.cut) {
+      setClipboard(null)
+    }
+    expand(folder)
+    void run(() =>
+      clipboard.cut
+        ? move(clipboard.paths, folder)
+        : copy(clipboard.paths, folder)
+    )
+  }
+
+  function remove(items: Entry[]) {
+    selected.clear()
+    void run(async () => {
+      for (const path of outermost(items.map((item) => item.path))) {
+        await call(props.machine, 'files.delete', {
+          projectId: props.projectId,
+          worktreeId: props.worktreeId,
+          path,
+        })
+        props.onDeleted(path)
+      }
+    })
+  }
+
+  function input(depth: number, folder: boolean, initial: string) {
     return (
-      <div
+      <ExplorerInput
         key="input"
-        className="flex h-[22px] items-center gap-1.5 pr-2"
-        style={{ paddingLeft: 8 + depth * 12 }}
-      >
-        <span aria-hidden className="size-4 shrink-0" />
-        {folder && (
-          <HugeiconsIcon
-            icon={FolderClosedIcon}
-            className="text-muted-foreground size-4 shrink-0"
-          />
-        )}
-        {!folder && <FileTypeIcon path={initial} />}
-        <NameInput
-          initial={initial}
-          onCommit={(value) => void commit(value)}
-          onCancel={() => setEditing(null)}
-        />
-      </div>
+        depth={depth}
+        folder={folder}
+        initial={initial}
+        onCommit={(value) => void commit(value)}
+        onCancel={stopEditing}
+      />
     )
   }
 
-  function row(path: string, depth: number, folder: boolean, open: boolean) {
-    if (editing?.kind === 'rename' && editing.path === path) {
-      return inputRow(depth, folder, baseName(path))
+  function row(item: Row) {
+    if (editing?.kind === 'rename' && editing.path === item.path) {
+      return input(item.depth, item.folder, baseName(item.path))
     }
     return (
-      <button
-        key={path}
-        type="button"
-        data-path={path}
-        data-folder={folder}
-        className={cn(
-          'text-sidebar-foreground hover:bg-sidebar-row-hover focus-visible:ring-ring relative flex h-[22px] w-full cursor-pointer items-center gap-1.5 pr-2 text-left text-[13px] outline-none focus-visible:ring-1 focus-visible:ring-inset',
-          path === highlighted && 'bg-sidebar-row-active'
-        )}
-        style={{ paddingLeft: 8 + depth * 12 }}
-        onClick={() => {
-          if (folder) {
-            setSelected(path)
-            props.onExpanded(
-              open
-                ? props.expanded.filter((item) => item !== path)
-                : [...props.expanded, path]
-            )
-            return
+      <ExplorerRow
+        key={item.path}
+        row={item}
+        open={item.folder && props.expanded.includes(item.path)}
+        selected={selection.includes(item.path)}
+        focused={item.path === focused}
+        cut={clipboard?.cut === true && clipboard.paths.includes(item.path)}
+        dropping={
+          dropTarget !== null &&
+          dropTarget !== '' &&
+          (item.path === dropTarget || item.path.startsWith(`${dropTarget}/`))
+        }
+        draggable={editing === null}
+        onClick={(event) => selected.click(event, item)}
+        onDragStart={(event) => {
+          if (!selection.includes(item.path)) {
+            selected.pick(item.path)
           }
-          setSelected(null)
-          props.onOpen(path)
-        }}
-      >
-        {Array.from({ length: depth }, (_, level) => (
-          <span
-            key={level}
-            aria-hidden
-            className="border-sidebar-border pointer-events-none absolute inset-y-0 border-l opacity-0 transition-opacity group-hover/tree:opacity-100"
-            style={{ left: 16 + level * 12 }}
-          />
-        ))}
-        {folder && (
-          <HugeiconsIcon
-            icon={ChevronRightIcon}
-            aria-hidden
-            className={cn(
-              'text-muted-foreground size-4 shrink-0 transition-transform',
-              open && 'rotate-90'
-            )}
-          />
-        )}
-        {!folder && <span aria-hidden className="size-4 shrink-0" />}
-        {folder && (
-          <HugeiconsIcon
-            icon={open ? Folder01Icon : FolderClosedIcon}
-            className="text-muted-foreground size-4 shrink-0"
-          />
-        )}
-        {!folder && <FileTypeIcon path={path} />}
-        <span className="truncate">{baseName(path)}</span>
-      </button>
-    )
-  }
-
-  function render(folder: Folder, parent: string, depth: number): ReactNode[] {
-    return [
-      editing?.kind === 'create' &&
-        editing.parent === parent &&
-        inputRow(depth, editing.folder, ''),
-      ...[...folder.folders]
-        .sort((left, right) => left[0].localeCompare(right[0]))
-        .map((entry) => {
-          const path = parent === '' ? entry[0] : `${parent}/${entry[0]}`
-          const open = props.expanded.includes(path)
-          return (
-            <div key={`dir:${path}`}>
-              {row(path, depth, true, open)}
-              {open && render(entry[1], path, depth + 1)}
-            </div>
+          dragging.start(
+            event,
+            selection.includes(item.path) ? selection : [item.path]
           )
-        }),
-      ...[...folder.files]
-        .sort((left, right) => left.localeCompare(right))
-        .map((file) => row(file, depth, false, false)),
-    ]
+        }}
+        onDragEnd={dragging.end}
+      />
+    )
   }
 
   return (
@@ -308,7 +344,7 @@ export function Explorer(props: {
           variant="ghost"
           title="Refresh Explorer"
           aria-label="Refresh Explorer"
-          onClick={() => setVersion(version + 1)}
+          onClick={listing.refresh}
         >
           <HugeiconsIcon icon={RefreshCwIcon} className="size-4" />
         </Button>
@@ -325,35 +361,58 @@ export function Explorer(props: {
       <ContextMenu>
         <ContextMenuTrigger asChild>
           <div
-            className="group/tree min-h-0 flex-1 overflow-y-auto pb-6"
+            ref={container}
+            role="tree"
+            aria-label="Files"
+            aria-multiselectable
+            tabIndex={0}
+            className={cn(
+              'group/tree min-h-0 flex-1 overflow-y-auto pb-6 outline-none',
+              dropTarget === '' && 'bg-primary/15'
+            )}
+            onKeyDown={selected.keyDown}
             onContextMenu={(event) => {
               const element =
                 event.target instanceof Element
                   ? event.target.closest<HTMLElement>('[data-path]')
                   : null
-              setMenu(
+              const entry =
                 element === null
                   ? { path: '', folder: true }
                   : {
                       path: element.dataset.path ?? '',
                       folder: element.dataset.folder === 'true',
                     }
-              )
+              setMenu(entry)
+              if (entry.path !== '' && !selection.includes(entry.path)) {
+                selected.pick(entry.path)
+              }
             }}
+            {...dragging.treeProps}
           >
-            {error !== null && (
+            {listing.error !== null && (
               <p className="text-muted-foreground p-4 text-xs wrap-anywhere">
-                {error}
+                {listing.error}
               </p>
             )}
-            {error === null && entries === null && (
+            {listing.error === null && entries === null && (
               <p className="text-muted-foreground p-4 text-xs">Loading…</p>
             )}
-            {error === null && entries !== null && render(tree, '', 0)}
+            {editing?.kind === 'create' &&
+              editing.parent === '' &&
+              input(0, editing.folder, '')}
+            {entries !== null &&
+              rows.flatMap((item) => [
+                row(item),
+                editing?.kind === 'create' &&
+                  item.folder &&
+                  editing.parent === item.path &&
+                  input(item.depth + 1, editing.folder, ''),
+              ])}
           </div>
         </ContextMenuTrigger>
         <ContextMenuContent
-          className="min-w-48"
+          className="min-w-52"
           onCloseAutoFocus={(event) => {
             if (pending.current === null) {
               return
@@ -369,76 +428,63 @@ export function Explorer(props: {
             worktreeId={props.worktreeId}
             root={props.root}
             entry={menu}
+            selection={entriesOf(selection)}
+            canPaste={clipboard !== null}
             onPending={(action) => {
               pending.current = action
             }}
             onPreview={props.onPreview}
             onCreate={startCreate}
             onEdit={setEditing}
-            onDelete={setDeleting}
+            onDelete={(items) => setDeleting({ entries: items, open: true })}
+            onClipboard={(paths, cut) => setClipboard({ paths, cut })}
+            onPaste={paste}
+            onUpload={(folder) => {
+              uploadFolder.current = folder
+              uploader.current?.click()
+            }}
+            onFindInFolder={props.onFindInFolder}
           />
         </ContextMenuContent>
       </ContextMenu>
+      <input
+        ref={uploader}
+        type="file"
+        multiple
+        hidden
+        onChange={(event) => {
+          const files = [...(event.target.files ?? [])]
+          const folder = uploadFolder.current
+          event.target.value = ''
+          expand(folder)
+          void run(() => uploadEntries(place, files, folder))
+        }}
+      />
       <AlertDialog
-        open={deleting !== null}
-        onOpenChange={(open) => {
-          if (!open) {
-            setDeleting(null)
+        open={deleting?.open === true}
+        onOpenChange={(value) => {
+          if (!value && deleting !== null) {
+            setDeleting({ ...deleting, open: false })
           }
         }}
       >
         <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {`Delete '${deleting === null ? '' : baseName(deleting.path)}'?`}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {deleting?.folder === true
-                ? 'This folder and everything in it will be permanently deleted.'
-                : 'This file will be permanently deleted.'}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              icon={Delete02Icon}
-              onClick={() => {
-                if (deleting !== null) {
-                  void remove(deleting)
-                }
-              }}
-            >
-              Delete
-            </AlertDialogAction>
-          </AlertDialogFooter>
+          <DeletePrompt
+            entries={deleting?.entries ?? []}
+            onConfirm={() => {
+              if (deleting !== null) {
+                remove(deleting.entries)
+              }
+            }}
+          />
         </AlertDialogContent>
       </AlertDialog>
     </div>
   )
 }
 
-function buildTree(files: string[], folders: string[]) {
-  const root: Folder = { folders: new Map(), files: [] }
-  function folderAt(parts: string[]) {
-    let folder = root
-    for (const part of parts) {
-      const child = folder.folders.get(part) ?? {
-        folders: new Map(),
-        files: [],
-      }
-      folder.folders.set(part, child)
-      folder = child
-    }
-    return folder
-  }
-  for (const folder of folders) {
-    folderAt(folder.split('/'))
-  }
-  for (const file of files) {
-    folderAt(file.split('/').slice(0, -1)).files.push(file)
-  }
-  return root
+function childPath(folder: string, name: string) {
+  return folder === '' ? name : `${folder}/${name}`
 }
 
 export function parentOf(path: string) {

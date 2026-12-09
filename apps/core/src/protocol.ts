@@ -9,6 +9,7 @@ import type {
   PromptDelivery,
   SessionSettings,
 } from './config.ts'
+import type { FileSearchMethods } from './file-search.ts'
 import type {
   GitMethods,
   WorktreeBases,
@@ -89,6 +90,7 @@ export type RpcMethods = PullRequestMethods &
   NotificationMethods &
   GitMethods &
   ProjectSetupMethods &
+  FileSearchMethods &
   SideQuestMethods & {
     'config.get': { params: void; result: ConfigWithDefaults }
     'config.save': { params: Config; result: Config }

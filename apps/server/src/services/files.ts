@@ -446,7 +446,7 @@ export function resolveProjectFile(cwd: string, file: string) {
   return realpathSync(resolved)
 }
 
-function resolveProjectEntry(cwd: string, file: string) {
+export function resolveProjectEntry(cwd: string, file: string) {
   const root = path.resolve(cwd)
   const full = path.resolve(root, file)
   if (full === root) {
@@ -457,7 +457,7 @@ function resolveProjectEntry(cwd: string, file: string) {
   return full
 }
 
-function resolveNewProjectPath(cwd: string, file: string) {
+export function resolveNewProjectPath(cwd: string, file: string) {
   const root = path.resolve(cwd)
   const full = path.resolve(root, file)
   checkInProject(root, full, file)

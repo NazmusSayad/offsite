@@ -65,6 +65,7 @@ const longCalls: RpcMethod[] = [
   'pulls.run',
   'pulls.writeGuide',
   'files.upload',
+  'files.import',
   'dictation.transcribe',
   'service.install',
   'service.update',
@@ -73,6 +74,8 @@ const longCalls: RpcMethod[] = [
 ]
 const reusedCalls: RpcMethod[] = [
   'files.list',
+  'files.entries',
+  'files.find',
   'git.status',
   'git.changes',
   'git.diff',
