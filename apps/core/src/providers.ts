@@ -1,21 +1,16 @@
 export type Provider = 'claude' | 'codex' | 'opencode'
 
 export type RateLimit = {
-  utilization: number | null
+  used: number
   resetsAt: number | null
   rejected: boolean
 }
 
-export type ClaudeLimit = {
-  used: number
-  resetsAt: number | null
-}
-
 export type ClaudeLimits = {
   provider: 'claude'
-  session: ClaudeLimit | null
-  weekly: ClaudeLimit | null
-  fable: ClaudeLimit | null
+  session: RateLimit | null
+  weekly: RateLimit | null
+  fable: RateLimit | null
 }
 
 export type CodexLimit = RateLimit & { minutes: number }

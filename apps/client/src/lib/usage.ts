@@ -29,10 +29,7 @@ export function leftOf(limit: RateLimit | null) {
   if (limit.rejected) {
     return 0
   }
-  if (limit.utilization === null) {
-    return null
-  }
-  return Math.max(0, 100 - Math.round(limit.utilization * 100))
+  return 100 - limit.used
 }
 
 export function usageRows(usage: Usage | undefined) {
@@ -44,13 +41,7 @@ export function usageRows(usage: Usage | undefined) {
     case 'claude':
       return claudeRows(limits)
     case 'codex':
-      return codexRows(limits).map((row) => ({
-        key: row.key,
-        name: row.name,
-        left: leftOf(row.limit),
-        resetsAt: row.limit.resetsAt,
-        reached: row.limit.rejected,
-      }))
+      return codexRows(limits)
   }
 }
 
@@ -60,8 +51,10 @@ export function usageMeter(usage: Usage | undefined) {
     return { short: null, long: null }
   }
   switch (limits.provider) {
-    case 'claude':
-      return claudeMeter(limits)
+    case 'claude': {
+      const meter = claudeMeter(limits)
+      return { short: leftOf(meter.short), long: leftOf(meter.long) }
+    }
     case 'codex': {
       const meter = codexMeter(limits)
       return { short: leftOf(meter.short), long: leftOf(meter.long) }

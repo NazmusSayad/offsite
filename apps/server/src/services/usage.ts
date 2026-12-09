@@ -29,10 +29,7 @@ export function recordLimits(
   measuredAt: number
 ) {
   const current = cachedUsage(accountId)
-  if (current.updatedAt !== null && measuredAt <= current.updatedAt) {
-    log.info(
-      `account ${accountId} ignored limits from a running session measured ${new Date(measuredAt).toISOString()}, stored ones are from ${new Date(current.updatedAt).toISOString()}`
-    )
+  if (!isNewer(accountId, current, measuredAt, 'a running session')) {
     return
   }
   const usage: Usage = {
@@ -89,20 +86,15 @@ async function fetchUsage(accountId: string) {
       `fetched limits for ${account.name} in ${Math.round(performance.now() - started)}ms`
     )
     const current = cachedUsage(accountId)
-    if (current.updatedAt !== null && result.measuredAt <= current.updatedAt) {
-      log.info(
-        `account ${accountId} ignored limits from a usage call measured ${new Date(result.measuredAt).toISOString()}, stored ones are from ${new Date(current.updatedAt).toISOString()}`
-      )
-      usage = { ...current, lastUsageCallAt: Date.now(), error: null }
-    } else {
-      usage = {
-        limits: result.limits,
-        lastUsageCallAt: Date.now(),
-        updatedAt: result.measuredAt,
-        updatedBy: 'call',
-        error: null,
-      }
-    }
+    usage = isNewer(accountId, current, result.measuredAt, 'a usage call')
+      ? {
+          limits: result.limits,
+          lastUsageCallAt: Date.now(),
+          updatedAt: result.measuredAt,
+          updatedBy: 'call',
+          error: null,
+        }
+      : { ...current, lastUsageCallAt: Date.now(), error: null }
   } catch (error) {
     log.warn(`could not read usage limits for ${account.name}:`, error)
     usage = {
@@ -114,6 +106,21 @@ async function fetchUsage(accountId: string) {
   entries.set(accountId, usage)
   broadcast({ type: 'usage', accountId, usage })
   return usage
+}
+
+function isNewer(
+  accountId: string,
+  current: Usage,
+  measuredAt: number,
+  source: string
+) {
+  if (current.updatedAt === null || measuredAt > current.updatedAt) {
+    return true
+  }
+  log.info(
+    `account ${accountId} ignored limits from ${source} measured ${new Date(measuredAt).toISOString()}, stored ones are from ${new Date(current.updatedAt).toISOString()}`
+  )
+  return false
 }
 
 async function providerLimits(account: StoredAccount) {

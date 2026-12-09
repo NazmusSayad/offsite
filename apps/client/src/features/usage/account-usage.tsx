@@ -8,7 +8,7 @@ import { Tooltip } from '@/components/ui/tooltip'
 import { MachineLogo } from '@/constants/machine-icons'
 import { fullTime, timeAgo, timeLeft } from '@/lib/format'
 import type { Machine } from '@/lib/store'
-import { loadUsage, usageRows, useUsage } from '@/lib/usage'
+import { leftOf, loadUsage, usageRows, useUsage } from '@/lib/usage'
 import { cn } from '@/lib/utils'
 
 export function AccountUsage(props: {
@@ -22,18 +22,12 @@ export function AccountUsage(props: {
 }) {
   const account = props.account
   const usage = useUsage(props.machine, account)
-  const limits = usageRows(usage).flatMap((row) =>
-    row.left === null
+  const limits = usageRows(usage).flatMap((row) => {
+    const left = leftOf(row.limit)
+    return row.limit === null || left === null
       ? []
-      : [
-          {
-            key: row.key,
-            name: row.name,
-            left: row.left,
-            resetsAt: row.resetsAt,
-          },
-        ]
-  )
+      : [{ key: row.key, name: row.name, left, resetsAt: row.limit.resetsAt }]
+  })
   const updatedAt = usage?.updatedAt ?? usage?.lastUsageCallAt ?? null
   const ago = updatedAt === null ? null : timeAgo(updatedAt)
   const [refreshing, setRefreshing] = useState(false)

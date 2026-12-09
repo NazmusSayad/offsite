@@ -1,6 +1,6 @@
 import os from 'node:os'
 import { query, type SDKRateLimitInfo } from '@anthropic-ai/claude-agent-sdk'
-import type { ClaudeLimit, ClaudeLimits } from '@offsite/core/providers'
+import type { ClaudeLimits, RateLimit } from '@offsite/core/providers'
 import type { StoredAccount } from '../../services/accounts.ts'
 import { cachedUsage, recordLimits } from '../../services/usage.ts'
 import { logger } from '../log.ts'
@@ -41,7 +41,7 @@ export function recordRunUsage(
   )
 }
 
-function runLimit(window: unknown): ClaudeLimit | null {
+function runLimit(window: unknown) {
   if (window === undefined) {
     return null
   }
@@ -52,10 +52,7 @@ function runLimit(window: unknown): ClaudeLimit | null {
   ) {
     throw new Error(`Unexpected rate limit window ${JSON.stringify(window)}`)
   }
-  return {
-    used: Math.min(100, Math.round(window.utilization * 100)),
-    resetsAt: window.resetsAt,
-  }
+  return rateLimit(Math.round(window.utilization * 100), window.resetsAt)
 }
 
 export async function claudeLimits(
@@ -91,15 +88,13 @@ export async function claudeLimits(
     return {
       limits: {
         provider: 'claude',
-        session: callLimit(
-          rateLimits.five_hour,
-          windowPrecise(rateLimits.five_hour)
+        session: callLimit(rateLimits.five_hour),
+        weekly: callLimit(rateLimits.seven_day),
+        fable: callLimit(
+          fable === undefined
+            ? undefined
+            : { ...fable, utilization_precise: fablePrecise(rateLimits) }
         ),
-        weekly: callLimit(
-          rateLimits.seven_day,
-          windowPrecise(rateLimits.seven_day)
-        ),
-        fable: callLimit(fable, fablePrecise(rateLimits)),
       },
       measuredAt: measuredAt(rateLimits),
     }
@@ -111,35 +106,29 @@ export async function claudeLimits(
 
 function callLimit(
   window:
-    | { utilization: number | null; resets_at: string | null }
+    | {
+        utilization: number | null
+        utilization_precise?: unknown
+        resets_at: string | null
+      }
     | null
-    | undefined,
-  precise: number | null
-): ClaudeLimit | null {
+    | undefined
+) {
   if (window === undefined || window === null || window.utilization === null) {
     return null
   }
-  return {
-    used: Math.min(
-      100,
-      precise === null
-        ? window.utilization
-        : Math.floor((Math.round(precise * 10) + 4) / 10)
-    ),
-    resetsAt:
-      window.resets_at === null
-        ? null
-        : Math.floor(Date.parse(window.resets_at) / 1000),
-  }
+  return rateLimit(
+    typeof window.utilization_precise === 'number'
+      ? Math.floor((Math.round(window.utilization_precise * 10) + 4) / 10)
+      : window.utilization,
+    window.resets_at === null
+      ? null
+      : Math.floor(Date.parse(window.resets_at) / 1000)
+  )
 }
 
-function windowPrecise(window: object | null | undefined) {
-  return window !== undefined &&
-    window !== null &&
-    'utilization_precise' in window &&
-    typeof window.utilization_precise === 'number'
-    ? window.utilization_precise
-    : null
+function rateLimit(used: number, resetsAt: number | null): RateLimit {
+  return { used: Math.min(100, used), resetsAt, rejected: used >= 100 }
 }
 
 function fablePrecise(rateLimits: object) {

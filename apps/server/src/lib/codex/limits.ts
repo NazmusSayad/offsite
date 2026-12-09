@@ -49,7 +49,7 @@ function toLimit(window: RateLimitSnapshot['primary']): CodexLimit | null {
   }
   return {
     minutes: window.windowDurationMins,
-    utilization: window.usedPercent / 100,
+    used: Math.min(100, Math.round(window.usedPercent)),
     resetsAt: window.resetsAt,
     rejected: window.usedPercent >= 100,
   }
