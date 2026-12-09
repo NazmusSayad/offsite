@@ -6,11 +6,16 @@ export type RateLimit = {
   rejected: boolean
 }
 
+export type ClaudeLimit = {
+  used: number
+  resetsAt: number | null
+}
+
 export type ClaudeLimits = {
   provider: 'claude'
-  session: RateLimit | null
-  weekly: RateLimit | null
-  fable: RateLimit | null
+  session: ClaudeLimit | null
+  weekly: ClaudeLimit | null
+  fable: ClaudeLimit | null
 }
 
 export type CodexLimit = RateLimit & { minutes: number }
@@ -25,8 +30,9 @@ export type Limits = ClaudeLimits | CodexLimits
 
 export type Usage = {
   limits: Limits | null
-  fetchedAt: number | null
+  lastUsageCallAt: number | null
   updatedAt: number | null
+  updatedBy: 'call' | 'run' | null
   error: string | null
 }
 

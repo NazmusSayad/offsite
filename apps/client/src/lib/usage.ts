@@ -1,4 +1,4 @@
-import type { Account, Limits, RateLimit, Usage } from '@offsite/core/providers'
+import type { Account, RateLimit, Usage } from '@offsite/core/providers'
 import { useEffect } from 'react'
 import { call } from '@/api/connection'
 import { claudeMeter, claudeRows } from '@/features/usage/claude-usage'
@@ -44,7 +44,13 @@ export function usageRows(usage: Usage | undefined) {
     case 'claude':
       return claudeRows(limits)
     case 'codex':
-      return codexRows(limits)
+      return codexRows(limits).map((row) => ({
+        key: row.key,
+        name: row.name,
+        left: leftOf(row.limit),
+        resetsAt: row.limit.resetsAt,
+        reached: row.limit.rejected,
+      }))
   }
 }
 
@@ -54,10 +60,8 @@ export function usageMeter(usage: Usage | undefined) {
     return { short: null, long: null }
   }
   switch (limits.provider) {
-    case 'claude': {
-      const meter = claudeMeter(limits)
-      return { short: leftOf(meter.short), long: leftOf(meter.long) }
-    }
+    case 'claude':
+      return claudeMeter(limits)
     case 'codex': {
       const meter = codexMeter(limits)
       return { short: leftOf(meter.short), long: leftOf(meter.long) }
@@ -111,45 +115,12 @@ export function receiveUsage(
   const current = getState().usage[key]
   if (
     current !== undefined &&
-    current.fetchedAt !== null &&
-    usage.fetchedAt !== null &&
-    current.fetchedAt > usage.fetchedAt
+    current.updatedAt !== null &&
+    (usage.updatedAt === null || usage.updatedAt < current.updatedAt)
   ) {
     return
   }
-  update({
-    usage: {
-      ...getState().usage,
-      [key]:
-        usage.error === null || current === undefined
-          ? usage
-          : { ...current, fetchedAt: usage.fetchedAt, error: usage.error },
-    },
-  })
-}
-
-export function receiveLimits(
-  machine: Machine,
-  accountId: string,
-  limits: Limits
-) {
-  const account = findAccount(machine, accountId)
-  if (account === undefined) {
-    return
-  }
-  const key = usageKey(machine.id, account)
-  const current = getState().usage[key] ?? {
-    limits: null,
-    fetchedAt: null,
-    updatedAt: null,
-    error: null,
-  }
-  update({
-    usage: {
-      ...getState().usage,
-      [key]: { ...current, limits, updatedAt: Date.now() },
-    },
-  })
+  update({ usage: { ...getState().usage, [key]: usage } })
 }
 
 export function loadUsage(machine: string, account: Account, force: boolean) {
@@ -162,8 +133,8 @@ export function loadUsage(machine: string, account: Account, force: boolean) {
   if (
     !force &&
     current !== undefined &&
-    current.fetchedAt !== null &&
-    Date.now() - current.fetchedAt < freshFor
+    current.lastUsageCallAt !== null &&
+    Date.now() - current.lastUsageCallAt < freshFor
   ) {
     return Promise.resolve()
   }

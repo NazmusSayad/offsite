@@ -70,9 +70,7 @@ export function UsageResetBanner() {
   const running = useStore(selectedRunning)
   const usage = useSelectedUsage()
   const limit = running
-    ? usageRows(usage)
-        .flatMap((row) => (row.limit === null ? [] : [row.limit]))
-        .find((item) => item.rejected)
+    ? usageRows(usage).find((row) => row.reached)
     : undefined
   const [now, setNow] = useState(Date.now())
 
