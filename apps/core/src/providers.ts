@@ -1,7 +1,7 @@
 export type Provider = 'claude' | 'codex' | 'opencode'
 
 export type RateLimit = {
-  utilization: number | null
+  used: number
   resetsAt: number | null
   rejected: boolean
 }
@@ -25,8 +25,9 @@ export type Limits = ClaudeLimits | CodexLimits
 
 export type Usage = {
   limits: Limits | null
-  fetchedAt: number | null
+  lastUsageCallAt: number | null
   updatedAt: number | null
+  updatedBy: 'call' | 'run' | null
   error: string | null
 }
 

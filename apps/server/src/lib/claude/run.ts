@@ -40,7 +40,7 @@ import {
 } from './content.ts'
 import { FinishedState } from './finished.ts'
 import { toItems } from './items.ts'
-import { recordEventLimits } from './limits.ts'
+import { recordRunUsage } from './limits.ts'
 import { permissionResult } from './permission.ts'
 import { toRequest } from './requests.ts'
 import { type Input, skillInputs } from './skills.ts'
@@ -321,7 +321,7 @@ export class Run {
         }
         return
       case 'rate_limit_event':
-        recordEventLimits(this.settings.accountId, message.rate_limit_info)
+        recordRunUsage(this.settings.accountId, message.rate_limit_info)
         return
       case 'result': {
         if (

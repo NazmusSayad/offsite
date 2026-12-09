@@ -15,31 +15,42 @@ export function cachedUsage(accountId: string): Usage {
   return (
     entries.get(accountId) ?? {
       limits: null,
-      fetchedAt: null,
+      lastUsageCallAt: null,
       updatedAt: null,
+      updatedBy: null,
       error: null,
     }
   )
 }
 
-export function recordLimits(accountId: string, limits: Limits) {
-  entries.set(accountId, {
-    ...cachedUsage(accountId),
+export function recordLimits(
+  accountId: string,
+  limits: Limits,
+  measuredAt: number
+) {
+  const current = cachedUsage(accountId)
+  if (!isNewer(accountId, current, measuredAt, 'a running session')) {
+    return
+  }
+  const usage: Usage = {
+    ...current,
     limits,
-    updatedAt: Date.now(),
-  })
+    updatedAt: measuredAt,
+    updatedBy: 'run',
+  }
+  entries.set(accountId, usage)
   log.debug(`account ${accountId} reported limits from a running session`)
-  broadcast({ type: 'limits', accountId, limits })
+  broadcast({ type: 'usage', accountId, usage })
 }
 
 export async function readUsage(accountId: string, force: boolean) {
   const current = cachedUsage(accountId)
   if (
-    current.fetchedAt !== null &&
-    Date.now() - current.fetchedAt < (force ? forcedFreshFor : freshFor)
+    current.lastUsageCallAt !== null &&
+    Date.now() - current.lastUsageCallAt < (force ? forcedFreshFor : freshFor)
   ) {
     log.debug(
-      `account ${accountId} served from cache, ${Math.round((Date.now() - current.fetchedAt) / 1000)}s old${force ? ' (forced)' : ''}`
+      `account ${accountId} served from cache, ${Math.round((Date.now() - current.lastUsageCallAt) / 1000)}s old${force ? ' (forced)' : ''}`
     )
     return current
   }
@@ -70,21 +81,25 @@ async function fetchUsage(accountId: string) {
   const started = performance.now()
   log.debug(`fetching limits for ${account.name} (${account.provider})`)
   try {
-    const limits = await providerLimits(account)
+    const result = await providerLimits(account)
     log.debug(
       `fetched limits for ${account.name} in ${Math.round(performance.now() - started)}ms`
     )
-    usage = {
-      limits,
-      fetchedAt: Date.now(),
-      updatedAt: Date.now(),
-      error: null,
-    }
+    const current = cachedUsage(accountId)
+    usage = isNewer(accountId, current, result.measuredAt, 'a usage call')
+      ? {
+          limits: result.limits,
+          lastUsageCallAt: Date.now(),
+          updatedAt: result.measuredAt,
+          updatedBy: 'call',
+          error: null,
+        }
+      : { ...current, lastUsageCallAt: Date.now(), error: null }
   } catch (error) {
     log.warn(`could not read usage limits for ${account.name}:`, error)
     usage = {
       ...cachedUsage(accountId),
-      fetchedAt: Date.now(),
+      lastUsageCallAt: Date.now(),
       error: error instanceof Error ? error.message : String(error),
     }
   }
@@ -93,11 +108,26 @@ async function fetchUsage(accountId: string) {
   return usage
 }
 
-function providerLimits(account: StoredAccount) {
+function isNewer(
+  accountId: string,
+  current: Usage,
+  measuredAt: number,
+  source: string
+) {
+  if (current.updatedAt === null || measuredAt > current.updatedAt) {
+    return true
+  }
+  log.info(
+    `account ${accountId} ignored limits from ${source} measured ${new Date(measuredAt).toISOString()}, stored ones are from ${new Date(current.updatedAt).toISOString()}`
+  )
+  return false
+}
+
+async function providerLimits(account: StoredAccount) {
   switch (account.provider) {
     case 'claude':
       return claudeLimits(account)
     case 'codex':
-      return codexLimits(account)
+      return { limits: await codexLimits(account), measuredAt: Date.now() }
   }
 }

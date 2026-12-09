@@ -51,7 +51,7 @@ import {
   startGuard,
   syncUrl,
 } from '@/lib/url'
-import { receiveLimits, receiveUsage } from '@/lib/usage'
+import { receiveUsage } from '@/lib/usage'
 import { errorMessage } from '@/lib/utils'
 import { connectMachine, listen } from './connection'
 import { flushDelta, queueDelta } from './delta'
@@ -287,9 +287,6 @@ function receive(machine: string, event: ServerEvent) {
       })
       return
     }
-    case 'limits':
-      receiveLimits(known, event.accountId, event.limits)
-      return
     case 'usage':
       receiveUsage(known, event.accountId, event.usage)
       return

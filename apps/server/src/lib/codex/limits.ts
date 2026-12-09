@@ -15,11 +15,15 @@ export function publishCodexLimits(home: string, snapshot: RateLimitSnapshot) {
         throw new Error(`Account ${account.id} has ${current.provider} limits`)
       }
       const next = toLimits(snapshot)
-      recordLimits(account.id, {
-        provider: 'codex',
-        primary: next.primary ?? current?.primary ?? null,
-        secondary: next.secondary ?? current?.secondary ?? null,
-      })
+      recordLimits(
+        account.id,
+        {
+          provider: 'codex',
+          primary: next.primary ?? current?.primary ?? null,
+          secondary: next.secondary ?? current?.secondary ?? null,
+        },
+        Date.now()
+      )
     }
   }
 }
@@ -45,7 +49,7 @@ function toLimit(window: RateLimitSnapshot['primary']): CodexLimit | null {
   }
   return {
     minutes: window.windowDurationMins,
-    utilization: window.usedPercent / 100,
+    used: Math.min(100, Math.round(window.usedPercent)),
     resetsAt: window.resetsAt,
     rejected: window.usedPercent >= 100,
   }

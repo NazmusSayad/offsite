@@ -1,4 +1,4 @@
-import type { Account, Limits, RateLimit, Usage } from '@offsite/core/providers'
+import type { Account, RateLimit, Usage } from '@offsite/core/providers'
 import { useEffect } from 'react'
 import { call } from '@/api/connection'
 import { claudeMeter, claudeRows } from '@/features/usage/claude-usage'
@@ -29,10 +29,7 @@ export function leftOf(limit: RateLimit | null) {
   if (limit.rejected) {
     return 0
   }
-  if (limit.utilization === null) {
-    return null
-  }
-  return Math.max(0, 100 - Math.round(limit.utilization * 100))
+  return 100 - limit.used
 }
 
 export function usageRows(usage: Usage | undefined) {
@@ -111,45 +108,12 @@ export function receiveUsage(
   const current = getState().usage[key]
   if (
     current !== undefined &&
-    current.fetchedAt !== null &&
-    usage.fetchedAt !== null &&
-    current.fetchedAt > usage.fetchedAt
+    current.updatedAt !== null &&
+    (usage.updatedAt === null || usage.updatedAt < current.updatedAt)
   ) {
     return
   }
-  update({
-    usage: {
-      ...getState().usage,
-      [key]:
-        usage.error === null || current === undefined
-          ? usage
-          : { ...current, fetchedAt: usage.fetchedAt, error: usage.error },
-    },
-  })
-}
-
-export function receiveLimits(
-  machine: Machine,
-  accountId: string,
-  limits: Limits
-) {
-  const account = findAccount(machine, accountId)
-  if (account === undefined) {
-    return
-  }
-  const key = usageKey(machine.id, account)
-  const current = getState().usage[key] ?? {
-    limits: null,
-    fetchedAt: null,
-    updatedAt: null,
-    error: null,
-  }
-  update({
-    usage: {
-      ...getState().usage,
-      [key]: { ...current, limits, updatedAt: Date.now() },
-    },
-  })
+  update({ usage: { ...getState().usage, [key]: usage } })
 }
 
 export function loadUsage(machine: string, account: Account, force: boolean) {
@@ -162,8 +126,8 @@ export function loadUsage(machine: string, account: Account, force: boolean) {
   if (
     !force &&
     current !== undefined &&
-    current.fetchedAt !== null &&
-    Date.now() - current.fetchedAt < freshFor
+    current.lastUsageCallAt !== null &&
+    Date.now() - current.lastUsageCallAt < freshFor
   ) {
     return Promise.resolve()
   }

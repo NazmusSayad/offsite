@@ -3,91 +3,61 @@ import { query, type SDKRateLimitInfo } from '@anthropic-ai/claude-agent-sdk'
 import type { ClaudeLimits, RateLimit } from '@offsite/core/providers'
 import type { StoredAccount } from '../../services/accounts.ts'
 import { cachedUsage, recordLimits } from '../../services/usage.ts'
+import { logger } from '../log.ts'
 import { claudeOptions, idle } from './claude.ts'
 import { isRecord } from './content.ts'
 
-export function recordEventLimits(
+const log = logger.withTag('usage')
+
+export function recordRunUsage(
   accountId: string | null,
   info: SDKRateLimitInfo
 ) {
   if (accountId === null) {
     throw new Error('Rate limit event for a run without an account')
   }
+  log.info(`account ${accountId} end of run: ${JSON.stringify(info)}`)
   const current = cachedUsage(accountId).limits
   if (current !== null && current.provider !== 'claude') {
     throw new Error(`Account ${accountId} has ${current.provider} limits`)
   }
-  recordLimits(accountId, eventLimits(info, current))
-}
-
-export function eventLimits(
-  info: SDKRateLimitInfo,
-  current: ClaudeLimits | null
-): ClaudeLimits {
-  const limits: ClaudeLimits =
-    current === null
-      ? { provider: 'claude', session: null, weekly: null, fable: null }
-      : { ...current }
   const windows = (info as { unifiedWindows?: unknown }).unifiedWindows
-  if (isRecord(windows) && isRecord(windows.five_hour)) {
-    limits.session = windowLimit(windows.five_hour, limits.session)
+  if (windows === undefined) {
+    return
   }
-  if (isRecord(windows) && isRecord(windows.seven_day)) {
-    limits.weekly = windowLimit(windows.seven_day, limits.weekly)
+  if (!isRecord(windows)) {
+    throw new Error(`Unexpected rate limit windows ${JSON.stringify(windows)}`)
   }
-  if (info.rateLimitType === 'five_hour') {
-    limits.session = {
-      utilization: info.utilization ?? limits.session?.utilization ?? null,
-      resetsAt: info.resetsAt ?? limits.session?.resetsAt ?? null,
-      rejected: info.status === 'rejected',
-    }
-  }
-  if (info.rateLimitType === 'seven_day') {
-    limits.weekly = {
-      utilization: info.utilization ?? limits.weekly?.utilization ?? null,
-      resetsAt: info.resetsAt ?? limits.weekly?.resetsAt ?? null,
-      rejected: info.status === 'rejected',
-    }
-  }
-  return limits
+  recordLimits(
+    accountId,
+    {
+      provider: 'claude',
+      session: runLimit(windows.five_hour) ?? current?.session ?? null,
+      weekly: runLimit(windows.seven_day) ?? current?.weekly ?? null,
+      fable:
+        runLimit(windows.seven_day_overage_included) ?? current?.fable ?? null,
+    },
+    Date.now()
+  )
 }
 
-function windowLimit(
-  window: Record<string, unknown>,
-  current: RateLimit | null
-): RateLimit {
-  const resetsAt = typeof window.resetsAt === 'number' ? window.resetsAt : null
-  return {
-    utilization:
-      typeof window.utilization === 'number' ? window.utilization : null,
-    resetsAt,
-    rejected: windowRejected(window.status, resetsAt, current),
+function runLimit(window: unknown) {
+  if (window === undefined) {
+    return null
   }
-}
-
-function windowRejected(
-  status: unknown,
-  resetsAt: number | null,
-  current: RateLimit | null
-) {
-  switch (status) {
-    case 'rejected':
-      return true
-    case 'allowed':
-    case 'allowed_warning':
-      return false
-    case undefined:
-      return (
-        current !== null && current.resetsAt === resetsAt && current.rejected
-      )
-    default:
-      throw new Error(`Unknown rate limit status ${String(status)}`)
+  if (
+    !isRecord(window) ||
+    typeof window.utilization !== 'number' ||
+    typeof window.resetsAt !== 'number'
+  ) {
+    throw new Error(`Unexpected rate limit window ${JSON.stringify(window)}`)
   }
+  return rateLimit(Math.round(window.utilization * 100), window.resetsAt)
 }
 
 export async function claudeLimits(
   account: StoredAccount
-): Promise<ClaudeLimits> {
+): Promise<{ limits: ClaudeLimits; measuredAt: number }> {
   const closed = Promise.withResolvers<void>()
   const probe = query({
     prompt: idle(closed.promise),
@@ -99,23 +69,34 @@ export async function claudeLimits(
       await probe.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({
         skipBehaviors: true,
       })
-    if (usage.rate_limits === null) {
+    const rateLimits = usage.rate_limits
+    log.info(`account ${account.id} usage call: ${JSON.stringify(rateLimits)}`)
+    if (rateLimits === null) {
       return {
-        provider: 'claude',
-        session: null,
-        weekly: null,
-        fable: null,
+        limits: {
+          provider: 'claude',
+          session: null,
+          weekly: null,
+          fable: null,
+        },
+        measuredAt: Date.now(),
       }
     }
+    const fable = rateLimits.model_scoped?.find(
+      (row) => row.display_name === 'Fable'
+    )
     return {
-      provider: 'claude',
-      session: toLimit(usage.rate_limits.five_hour),
-      weekly: toLimit(usage.rate_limits.seven_day),
-      fable: toLimit(
-        usage.rate_limits.model_scoped?.find(
-          (row) => row.display_name === 'Fable'
-        )
-      ),
+      limits: {
+        provider: 'claude',
+        session: callLimit(rateLimits.five_hour),
+        weekly: callLimit(rateLimits.seven_day),
+        fable: callLimit(
+          fable === undefined
+            ? undefined
+            : { ...fable, utilization_precise: fablePrecise(rateLimits) }
+        ),
+      },
+      measuredAt: measuredAt(rateLimits),
     }
   } finally {
     closed.resolve()
@@ -123,19 +104,63 @@ export async function claudeLimits(
   }
 }
 
-function toLimit(
+function callLimit(
   window:
-    | { utilization: number | null; resets_at: string | null }
+    | {
+        utilization: number | null
+        utilization_precise?: unknown
+        resets_at: string | null
+      }
     | null
     | undefined
-): RateLimit | null {
-  if (window === undefined || window === null) {
+) {
+  if (window === undefined || window === null || window.utilization === null) {
     return null
   }
-  return {
-    utilization: window.utilization === null ? null : window.utilization / 100,
-    resetsAt:
-      window.resets_at === null ? null : Date.parse(window.resets_at) / 1000,
-    rejected: window.utilization !== null && window.utilization >= 100,
+  return rateLimit(
+    typeof window.utilization_precise === 'number'
+      ? Math.floor((Math.round(window.utilization_precise * 10) + 4) / 10)
+      : window.utilization,
+    window.resets_at === null
+      ? null
+      : Math.floor(Date.parse(window.resets_at) / 1000)
+  )
+}
+
+function rateLimit(used: number, resetsAt: number | null): RateLimit {
+  return { used: Math.min(100, used), resetsAt, rejected: used >= 100 }
+}
+
+function fablePrecise(rateLimits: object) {
+  if (!('limits' in rateLimits) || !Array.isArray(rateLimits.limits)) {
+    return null
   }
+  const row: unknown = rateLimits.limits.find(
+    (item: unknown) =>
+      isRecord(item) &&
+      item.kind === 'weekly_scoped' &&
+      isRecord(item.scope) &&
+      isRecord(item.scope.model) &&
+      item.scope.model.display_name === 'Fable'
+  )
+  return isRecord(row) && typeof row.percent_precise === 'number'
+    ? row.percent_precise
+    : null
+}
+
+function measuredAt(rateLimits: object) {
+  if (
+    !('seven_day_breakdown' in rateLimits) ||
+    !isRecord(rateLimits.seven_day_breakdown) ||
+    typeof rateLimits.seven_day_breakdown.as_of !== 'string'
+  ) {
+    return Date.now()
+  }
+  const time = Date.parse(rateLimits.seven_day_breakdown.as_of)
+  if (Number.isNaN(time)) {
+    throw new Error(
+      `Unexpected usage time ${rateLimits.seven_day_breakdown.as_of}`
+    )
+  }
+  return time
 }

@@ -28,7 +28,7 @@ export function AccountUsage(props: {
       ? []
       : [{ key: row.key, name: row.name, left, resetsAt: row.limit.resetsAt }]
   })
-  const updatedAt = usage?.updatedAt ?? usage?.fetchedAt ?? null
+  const updatedAt = usage?.updatedAt ?? usage?.lastUsageCallAt ?? null
   const ago = updatedAt === null ? null : timeAgo(updatedAt)
   const [refreshing, setRefreshing] = useState(false)
   const loading = refreshing || usage === undefined
