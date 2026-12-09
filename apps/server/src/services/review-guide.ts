@@ -8,7 +8,8 @@ import { z } from 'zod'
 import { db } from '../storage/db.ts'
 import { reviewGuides } from '../storage/schema.ts'
 import { generateText, threadSettings } from './generate-text.ts'
-import { gh, pullRequestDiff } from './pull-requests.ts'
+import { gh } from './gh.ts'
+import { pullRequestDiff } from './pull-requests.ts'
 
 const DIFF_LIMIT = 100_000
 const EXCERPT_LIMIT = 40
@@ -168,7 +169,7 @@ async function createGuide(
   },
   sessionId: string | null
 ): Promise<ReviewGuide> {
-  const patch = await pullRequestDiff(target, pull.headRefOid)
+  const patch = await pullRequestDiff(cwd, target, pull.headRefOid)
   const cut = patch.length > DIFF_LIMIT
   const prompt = [
     `<pr_title>${pull.title}</pr_title>`,

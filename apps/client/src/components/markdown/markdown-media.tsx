@@ -125,19 +125,21 @@ export function GithubMedia(props: {
   size: CSSProperties | undefined
 }) {
   const machine = useStore((state) => state.selection?.machine ?? null)
+  const projectId = useStore((state) => state.selection?.projectId ?? null)
+  const worktreeId = useStore((state) => state.selection?.worktreeId ?? null)
   const repository = useContext(GithubRepository)
   const [media, setMedia] = useState<
     { url: string; src: string } | { url: string; error: string } | null
   >(null)
 
   useEffect(() => {
-    if (machine === null) {
+    if (machine === null || projectId === null) {
       return
     }
     let current = true
-    async function load(target: string, url: string) {
+    async function load(place: Place, url: string) {
       try {
-        const src = await githubMediaUrl(target, url, repository)
+        const src = await githubMediaUrl(place, url, repository)
         if (current) {
           setMedia({ url, src })
         }
@@ -147,11 +149,11 @@ export function GithubMedia(props: {
         }
       }
     }
-    void load(machine, props.url)
+    void load({ machine, projectId, worktreeId }, props.url)
     return () => {
       current = false
     }
-  }, [machine, repository, props.url])
+  }, [machine, projectId, worktreeId, repository, props.url])
 
   const loaded = media !== null && media.url === props.url ? media : null
   const shown = {

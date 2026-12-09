@@ -116,9 +116,14 @@ export function PullRequestView(props: {
 
   useEffect(() => {
     if (head !== null) {
-      prefetch(() => loadDiff(props.machine, props.url, head))
+      const place = {
+        machine: props.machine,
+        projectId: props.projectId,
+        worktreeId: props.worktreeId,
+      }
+      prefetch(() => loadDiff(place, props.url, head))
     }
-  }, [props.machine, props.url, head])
+  }, [props.machine, props.projectId, props.worktreeId, props.url, head])
 
   useEffect(() => {
     if (details !== null && error !== null) {
@@ -380,6 +385,8 @@ export function PullRequestView(props: {
           {details !== null && tab === 'files' && (
             <PullRequestFiles
               machine={props.machine}
+              projectId={props.projectId}
+              worktreeId={props.worktreeId}
               url={props.url}
               head={details.headOid}
               files={details.files}
