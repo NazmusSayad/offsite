@@ -1,26 +1,28 @@
 import { PanelLeftIcon, ViewIcon, XIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import type { SourceControlRepo } from '@offsite/core/git'
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useState } from 'react'
 import { call } from '@/api/connection'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
-import { DocumentMedia } from '@/features/files/document-media'
-import { DocumentNotice } from '@/features/files/document-notice'
+import { DocumentPane } from '@/features/files/document-pane'
+import { editorKey } from '@/features/files/editor-keys'
 import {
   type EditorSettings,
   loadEditorState,
   saveEditorState,
 } from '@/features/files/editor-state'
 import { EditorTabs } from '@/features/files/editor-tabs'
-import { Explorer } from '@/features/files/explorer'
-import { MarkdownPreview } from '@/features/files/markdown-preview'
+import { Explorer, parentOf } from '@/features/files/explorer'
+import { isInside, withAncestors } from '@/features/files/explorer-tree'
 import { monaco } from '@/features/files/monaco'
+import { QuickOpenDialog } from '@/features/files/quick-open'
 import { ConflictPrompt, SavePrompt } from '@/features/files/save-prompt'
+import { SearchView } from '@/features/files/search-view'
 import { StatusBar } from '@/features/files/status-bar'
 import { useBlockStaging } from '@/features/files/use-block-staging'
-import { useEditorAppearance } from '@/features/files/use-editor-appearance'
 import { useEditorHosts } from '@/features/files/use-editor-hosts'
+import { useEditorModels } from '@/features/files/use-editor-models'
 import { useTabs } from '@/features/files/use-tabs'
 import { ViewSwitcher } from '@/features/files/view-switcher'
 import { BranchDialog } from '@/features/git/branch-picker'
@@ -54,22 +56,20 @@ export function EditorDialog(props: {
   const [views] = useState(
     () => new Map(saved.tabs.map((tab) => [tab.spec.id, tab.view]))
   )
-  const diffPrefs = useStore((state) => state.prefs.diff)
   const [settings, setSettings] = useState(() => ({
     ...saved.settings,
     width: Math.min(saved.settings.width, window.innerWidth * 0.6),
   }))
   const [expanded, setExpanded] = useState(saved.expanded)
+  const [recent, setRecent] = useState(saved.recent)
+  const [picking, setPicking] = useState(false)
+  const [searchFocus, setSearchFocus] = useState(0)
   const [version, setVersion] = useState(0)
   const [busy, setBusy] = useState(0)
   const [checkout, setCheckout] = useState<SourceControlRepo | null>(null)
   const hosts = useEditorHosts()
   const editor = hosts.editor
   const diff = hosts.diff
-  const shown = useRef<{
-    id: string
-    editor: monaco.editor.IStandaloneCodeEditor
-  } | null>(null)
   const refresh = useCallback(() => setVersion((count) => count + 1), [])
   const documents = useTabs({
     machine: props.machine,
@@ -119,40 +119,30 @@ export function EditorDialog(props: {
     original === null && modified?.getLanguageId() === 'markdown'
       ? modified
       : null
+  const activePath = current?.spec.path ?? null
+  const [revealed, setRevealed] = useState(activePath)
 
-  useEditorAppearance(editor, diff)
+  if (revealed !== activePath) {
+    setRevealed(activePath)
+    if (activePath !== null) {
+      setExpanded((value) => withAncestors(value, parentOf(activePath)))
+      setRecent((value) => [
+        activePath,
+        ...value.filter((path) => path !== activePath).slice(0, 49),
+      ])
+    }
+  }
 
-  useEffect(() => {
-    diff?.updateOptions({
-      renderSideBySide: diffPrefs.split,
-      diffWordWrap: diffPrefs.wrap ? 'on' : 'off',
-      ignoreTrimWhitespace: !diffPrefs.whitespace,
-      hideUnchangedRegions: { enabled: diffPrefs.hideUnchanged },
-    })
-  }, [diff, diffPrefs])
-
-  useEffect(() => {
-    if (editor === null || diff === null) {
-      return
-    }
-    if (shown.current !== null) {
-      views.set(shown.current.id, shown.current.editor.saveViewState())
-    }
-    shown.current = null
-    editor.setModel(original === null ? modified : null)
-    diff.setModel(
-      original === null || modified === null ? null : { original, modified }
-    )
-    if (modified === null || active === null) {
-      return
-    }
-    const target = original === null ? editor : diff.getModifiedEditor()
-    target.updateOptions({ readOnly: !editable })
-    diff.updateOptions({ readOnly: !editable })
-    target.restoreViewState(views.get(active) ?? null)
-    target.focus()
-    shown.current = { id: active, editor: target }
-  }, [editor, diff, original, modified, active, editable, views])
+  const models = useEditorModels({
+    editor,
+    diff,
+    original,
+    modified,
+    active,
+    editable,
+    views,
+  })
+  const shown = models.shown
 
   useEffect(() => documents.releaseModels())
 
@@ -170,11 +160,29 @@ export function EditorDialog(props: {
     onPerform: perform,
   })
 
-  function open(spec: TabSpec) {
+  function open(spec: TabSpec, focus = true) {
     if (window.innerWidth < 640) {
       change({ sidebar: false })
     }
+    if (spec.id !== active) {
+      models.focusNext(focus)
+    }
     void documents.open(spec)
+  }
+
+  function openAt(path: string, range: monaco.IRange) {
+    const spec = fileTab('', path)
+    models.reveal(spec.id, range)
+    open(spec)
+  }
+
+  function showSearch(update: Partial<EditorSettings['search']>) {
+    change({
+      view: 'search',
+      sidebar: true,
+      search: { ...settings.search, ...update },
+    })
+    setSearchFocus((value) => value + 1)
   }
 
   async function perform(task: () => Promise<unknown>) {
@@ -204,6 +212,7 @@ export function EditorDialog(props: {
       })),
       active,
       expanded,
+      recent,
       settings,
     })
   }
@@ -238,25 +247,30 @@ export function EditorDialog(props: {
         className="top-0 left-0 flex h-dvh w-dvw max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 p-0 sm:max-w-none"
         onEscapeKeyDown={(event) => event.preventDefault()}
         onKeyDown={(event) => {
-          if ((event.metaKey || event.ctrlKey) && event.key === 's') {
-            event.preventDefault()
-            if (active !== null) {
-              void documents.save(active, false)
-            }
+          const key = editorKey(event)
+          if (key === null || (key === 'preview' && markdown === null)) {
+            return
           }
-          if ((event.metaKey || event.ctrlKey) && event.key === 'w') {
-            event.preventDefault()
-            if (active !== null) {
-              documents.close(active)
-            }
+          event.preventDefault()
+          event.stopPropagation()
+          if (key === 'save' && active !== null) {
+            void documents.save(active, false)
           }
-          if (
-            (event.metaKey || event.ctrlKey) &&
-            event.shiftKey &&
-            event.key.toLowerCase() === 'v' &&
-            markdown !== null
-          ) {
-            event.preventDefault()
+          if (key === 'close' && active !== null) {
+            documents.close(active)
+          }
+          if (key === 'open') {
+            setPicking(true)
+          }
+          if (key === 'search') {
+            const selected = models.selectedText()
+            showSearch(
+              selected === '' || selected.includes('\n')
+                ? {}
+                : { query: { ...settings.search.query, pattern: selected } }
+            )
+          }
+          if (key === 'preview') {
             change({ preview: !settings.preview })
           }
         }}
@@ -279,10 +293,40 @@ export function EditorDialog(props: {
                 expanded={expanded}
                 onExpanded={setExpanded}
                 active={current?.spec.path ?? null}
-                onOpen={(path) => open(fileTab('', path))}
+                onOpen={(path, focus) => open(fileTab('', path), focus)}
                 onPreview={(path) => open(previewTab('', path))}
-                onRenamed={documents.renamed}
-                onDeleted={documents.deleted}
+                onRenamed={(from, to) => {
+                  models.focusNext(!isInside(activePath, from))
+                  documents.renamed(from, to)
+                }}
+                onDeleted={(path) => {
+                  models.focusNext(!isInside(activePath, path))
+                  documents.deleted(path)
+                }}
+                onFindInFolder={(folder) =>
+                  showSearch({
+                    details: true,
+                    query: { ...settings.search.query, include: folder },
+                  })
+                }
+              />
+            )}
+            {settings.view === 'search' && (
+              <SearchView
+                machine={props.machine}
+                projectId={props.projectId}
+                worktreeId={props.worktreeId}
+                header={header}
+                settings={settings.search}
+                onSettings={(update) =>
+                  setSettings((value) => ({
+                    ...value,
+                    search: { ...value.search, ...update },
+                  }))
+                }
+                focus={searchFocus}
+                onOpen={openAt}
+                onReplaced={refresh}
               />
             )}
             {settings.view === 'scm' && (
@@ -378,66 +422,20 @@ export function EditorDialog(props: {
                 <HugeiconsIcon icon={XIcon} className="size-4" />
               </Button>
             </div>
-            <div className="flex min-h-0 flex-1">
-              <div
-                className={cn(
-                  'relative min-w-0 flex-1',
-                  markdown !== null && settings.preview && 'max-sm:hidden',
-                  previewed !== null && 'hidden'
-                )}
-              >
-                <div
-                  ref={hosts.codeHost}
-                  className={cn(
-                    'absolute inset-0',
-                    (modified === null || original !== null) && 'hidden'
-                  )}
-                />
-                <div
-                  ref={hosts.diffHost}
-                  className={cn(
-                    'absolute inset-0',
-                    (modified === null || original === null) && 'hidden'
-                  )}
-                />
-                {current !== undefined && (
-                  <DocumentMedia
-                    document={current.document}
-                    path={current.spec.path}
-                  />
-                )}
-                <DocumentNotice
-                  document={current?.document}
-                  view={settings.view}
-                />
-              </div>
-              {markdown !== null &&
-                settings.preview &&
-                editor !== null &&
-                current !== undefined && (
-                  <MarkdownPreview
-                    machine={props.machine}
-                    projectId={props.projectId}
-                    worktreeId={props.worktreeId}
-                    path={current.spec.path}
-                    model={markdown}
-                    editor={editor}
-                    onOpen={(path) => open(fileTab('', path))}
-                  />
-                )}
-              {previewed !== null && current !== undefined && (
-                <MarkdownPreview
-                  key={current.spec.id}
-                  machine={props.machine}
-                  projectId={props.projectId}
-                  worktreeId={props.worktreeId}
-                  path={current.spec.path}
-                  model={previewed}
-                  editor={null}
-                  onOpen={(path) => open(fileTab('', path))}
-                />
-              )}
-            </div>
+            <DocumentPane
+              machine={props.machine}
+              projectId={props.projectId}
+              worktreeId={props.worktreeId}
+              hosts={hosts}
+              tab={current}
+              original={original}
+              modified={modified}
+              markdown={markdown}
+              previewed={previewed}
+              preview={settings.preview}
+              view={settings.view}
+              onOpen={(path) => open(fileTab('', path))}
+            />
           </div>
         </div>
         <StatusBar
@@ -483,6 +481,23 @@ export function EditorDialog(props: {
           onFinish={(saving) => void documents.finish(saving)}
         />
         <ConflictPrompt {...documents.conflict} />
+        <QuickOpenDialog
+          open={picking}
+          onOpenChange={setPicking}
+          machine={props.machine}
+          projectId={props.projectId}
+          worktreeId={props.worktreeId}
+          recent={recent.filter((path) => path !== activePath)}
+          active={text === null ? null : activePath}
+          onOpen={(path, range) => {
+            setPicking(false)
+            if (range === null) {
+              open(fileTab('', path))
+              return
+            }
+            openAt(path, range)
+          }}
+        />
         {checkout !== null && (
           <BranchDialog
             machine={props.machine}

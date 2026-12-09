@@ -1,10 +1,18 @@
+import type { TextQuery } from '@offsite/core/file-search'
 import type { monaco } from '@/features/files/monaco'
 import type { Sort, TabSpec } from '@/features/source-control/changes'
 
 type Place = { projectId: string; worktreeId: string | null }
 
+export type SearchSettings = {
+  query: TextQuery
+  replace: string
+  replacing: boolean
+  details: boolean
+}
+
 export type EditorSettings = {
-  view: 'explorer' | 'scm'
+  view: 'explorer' | 'scm' | 'search'
   sidebar: boolean
   width: number
   tree: boolean
@@ -13,6 +21,7 @@ export type EditorSettings = {
   graphHeight: number
   smartCommit: boolean
   preview: boolean
+  search: SearchSettings
 }
 
 export type EditorState = {
@@ -22,6 +31,7 @@ export type EditorState = {
   }[]
   active: string | null
   expanded: string[]
+  recent: string[]
   settings: EditorSettings
 }
 
@@ -29,13 +39,11 @@ export function loadEditorState(machine: string, place: Place): EditorState {
   const raw = localStorage.getItem(
     `editorWindow ${machine} ${place.worktreeId ?? place.projectId}`
   )
-  if (raw !== null) {
-    return JSON.parse(raw)
-  }
-  return {
+  const initial: EditorState = {
     tabs: [],
     active: null,
     expanded: [],
+    recent: [],
     settings: {
       view: 'explorer',
       sidebar: true,
@@ -46,7 +54,30 @@ export function loadEditorState(machine: string, place: Place): EditorState {
       graphHeight: 240,
       smartCommit: true,
       preview: false,
+      search: {
+        query: {
+          pattern: '',
+          regex: false,
+          matchCase: false,
+          wholeWord: false,
+          include: '',
+          exclude: '',
+          ignoreFiles: true,
+        },
+        replace: '',
+        replacing: false,
+        details: false,
+      },
     },
+  }
+  if (raw === null) {
+    return initial
+  }
+  const saved: EditorState = JSON.parse(raw)
+  return {
+    ...initial,
+    ...saved,
+    settings: { ...initial.settings, ...saved.settings },
   }
 }
 

@@ -20,10 +20,14 @@ function noticeFor(
   document: Document | undefined,
   view: EditorSettings['view']
 ) {
+  if (document === undefined && view === 'scm') {
+    return 'Select a change to see its diff.'
+  }
+  if (document === undefined && view === 'search') {
+    return 'Open a search result to see it here.'
+  }
   if (document === undefined) {
-    return view === 'explorer'
-      ? 'Open a file from the explorer to start editing.'
-      : 'Select a change to see its diff.'
+    return 'Open a file from the explorer to start editing.'
   }
   if (document.status === 'large') {
     return `This file is ${formatSize(document.size)}, too large to open in the editor (limit ${formatSize(document.limit)}).`
