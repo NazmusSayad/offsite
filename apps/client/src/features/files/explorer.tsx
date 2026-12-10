@@ -36,7 +36,7 @@ import { useExplorerDrag } from '@/features/files/use-explorer-drag'
 import { useExplorerEntries } from '@/features/files/use-explorer-entries'
 import { useExplorerSelection } from '@/features/files/use-explorer-selection'
 import { showError } from '@/lib/store'
-import { cn } from '@/lib/utils'
+import { cn, touch } from '@/lib/utils'
 
 export type Entry = { path: string; folder: boolean }
 
@@ -84,6 +84,7 @@ export function Explorer(props: {
   const uploader = useRef<HTMLInputElement>(null)
   const uploadFolder = useRef('')
   const pending = useRef<(() => void) | null>(null)
+  const pressed = useRef<EventTarget | null>(null)
   const tree = useMemo(
     () => buildTree(entries?.files ?? [], entries?.folders ?? []),
     [entries]
@@ -154,6 +155,24 @@ export function Explorer(props: {
       return
     }
     props.onOpen(row.path, focus)
+  }
+
+  function showMenu(target: EventTarget | null) {
+    const element =
+      target instanceof Element
+        ? target.closest<HTMLElement>('[data-path]')
+        : null
+    const entry =
+      element === null
+        ? { path: '', folder: true }
+        : {
+            path: element.dataset.path ?? '',
+            folder: element.dataset.folder === 'true',
+          }
+    setMenu(entry)
+    if (entry.path !== '' && !selection.includes(entry.path)) {
+      selected.pick(entry.path)
+    }
   }
 
   function startCreate(parent: string, folder: boolean) {
@@ -301,7 +320,7 @@ export function Explorer(props: {
           dropTarget !== '' &&
           (item.path === dropTarget || item.path.startsWith(`${dropTarget}/`))
         }
-        draggable={editing === null}
+        draggable={editing === null && !touch.matches}
         onClick={(event) => selected.click(event, item)}
         onDragStart={(event) => {
           if (!selection.includes(item.path)) {
@@ -358,7 +377,13 @@ export function Explorer(props: {
           <HugeiconsIcon icon={ChevronsDownUpIcon} className="size-4" />
         </Button>
       </div>
-      <ContextMenu>
+      <ContextMenu
+        onOpenChange={(open) => {
+          if (open) {
+            showMenu(pressed.current)
+          }
+        }}
+      >
         <ContextMenuTrigger asChild>
           <div
             ref={container}
@@ -371,22 +396,11 @@ export function Explorer(props: {
               dropTarget === '' && 'bg-primary/15'
             )}
             onKeyDown={selected.keyDown}
+            onPointerDown={(event) => {
+              pressed.current = event.target
+            }}
             onContextMenu={(event) => {
-              const element =
-                event.target instanceof Element
-                  ? event.target.closest<HTMLElement>('[data-path]')
-                  : null
-              const entry =
-                element === null
-                  ? { path: '', folder: true }
-                  : {
-                      path: element.dataset.path ?? '',
-                      folder: element.dataset.folder === 'true',
-                    }
-              setMenu(entry)
-              if (entry.path !== '' && !selection.includes(entry.path)) {
-                selected.pick(entry.path)
-              }
+              pressed.current = event.target
             }}
             {...dragging.treeProps}
           >
