@@ -25,6 +25,15 @@ const verbs = new Map([
   ['Stopped', 'Agent stopped'],
 ])
 
+const actions = new Map([
+  ['wait', 'Waited for agents'],
+  ['resumeAgent', 'Resumed agent'],
+  ['closeAgent', 'Closed agent'],
+  ['interruptAgent', 'Interrupted agent'],
+  ['followupTask', 'Assigned follow-up'],
+  ['listAgents', 'Listed agents'],
+])
+
 const taskVerbs = new Map([
   ['Running', 'Started in background'],
   ['Done', 'Background task finished'],
@@ -109,10 +118,20 @@ export function AgentLine(props: {
 }) {
   const item = props.item
   if (item.kind === 'agent_message') {
-    const target = item.target
+    const target =
+      item.target === null
+        ? null
+        : (props.agents.find(
+            (agent) =>
+              agent.agentId === item.target || agent.item.id === item.target
+          )?.item.id ?? null)
     return (
       <Line
-        label="Messaged agent"
+        label={
+          item.action === 'wait' && props.sending
+            ? 'Waiting for agents'
+            : (actions.get(item.action ?? '') ?? 'Messaged agent')
+        }
         detail={item.summary}
         pending={props.sending}
         onOpen={target === null ? null : () => props.onOpen(target)}

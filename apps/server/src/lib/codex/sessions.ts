@@ -13,6 +13,7 @@ import {
   type ThreadListener,
 } from './app-server.ts'
 import { turnItems, turnOf } from './items.ts'
+import { historyItems } from './stream.ts'
 import type { Thread, ThreadItem, ThreadStarted, Turn } from './types.ts'
 
 export function codexInstalled() {
@@ -85,29 +86,25 @@ export async function codexMessages(threadId: string) {
 export async function codexHistory(sessionId: string): Promise<ServerEvent> {
   const run = codexRun(sessionId)
   const thread = await readThread(sessionId)
-  const items = turnItems(thread.turns, null)
-  const ids = new Set(items.map((item) => item.id))
   return {
     type: 'history',
     sessionId,
     provider: 'codex',
-    items: [
-      ...items,
-      ...[...(run?.items.values() ?? [])].filter((item) => !ids.has(item.id)),
-    ],
+    items: historyItems(thread.turns, run),
     requests: [...(run?.pending.values() ?? [])].map((item) => item.request),
     settings: run?.settings ?? null,
     context: run?.context ?? null,
     before: null,
-    partial: run?.partial ?? '',
+    partial: '',
   }
 }
 
 export async function codexAgent(
+  sessionId: string,
   agentId: string,
   parent: string
 ): Promise<Item[]> {
-  return turnItems((await readThread(agentId)).turns, parent)
+  return turnItems((await readThread(agentId, sessionId)).turns, parent)
 }
 
 export async function renameThread(sessionId: string, name: string) {
@@ -226,8 +223,8 @@ function server(sessionId: string) {
   return codexRun(sessionId)?.server ?? appServer(codexBaseDir)
 }
 
-async function readThread(threadId: string) {
-  const result = await server(threadId).request<{ thread: Thread }>(
+async function readThread(threadId: string, ownerId = threadId) {
+  const result = await server(ownerId).request<{ thread: Thread }>(
     'thread/read',
     { threadId, includeTurns: true }
   )

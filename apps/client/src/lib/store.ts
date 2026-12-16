@@ -40,6 +40,7 @@ import { ConnectionError } from '@/api/connection'
 import { machineKey } from '@/api/machines'
 import { logger } from '@/lib/log'
 import { errorMessage } from '@/lib/utils'
+import { outboxKey } from './outbox-items'
 import { type Prefs, savePrefs } from './prefs'
 import { applyTheme } from './theme'
 
@@ -55,7 +56,9 @@ export type Selection = {
 
 export type Place = Pick<Selection, 'machine' | 'projectId' | 'worktreeId'>
 
-export type MachineOutboxPrompt = OutboxPrompt & { machine: string }
+// Browser-only position for an in-flight message. Never sent to the provider.
+export type PendingPrompt = OutboxPrompt & { afterItemId?: string }
+export type MachineOutboxPrompt = PendingPrompt & { machine: string }
 
 export type SettingsPage =
   | 'General'
@@ -107,7 +110,7 @@ export type Machine = {
   terminals: TerminalTab[]
   bookmarks: BookmarkRef[]
   bookmarkList: Bookmark[] | null
-  outbox: OutboxPrompt[]
+  outbox: PendingPrompt[]
 }
 
 export type MachineProject = Project & { machine: string }
@@ -285,7 +288,7 @@ export function draftKey(selection: Selection) {
     return machineKey(selection.machine, selection.sessionId)
   }
   if (selection.pending !== null) {
-    return machineKey(selection.machine, `outbox:${selection.pending}`)
+    return machineKey(selection.machine, outboxKey(selection.pending))
   }
   return 'new'
 }

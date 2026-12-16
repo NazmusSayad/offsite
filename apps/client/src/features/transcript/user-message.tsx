@@ -22,7 +22,8 @@ import { MentionChip, UploadChip } from '@/features/transcript/upload-chip'
 import { useCopy } from '@/lib/clipboard'
 import { clock, fullTime } from '@/lib/format'
 import { logger } from '@/lib/log'
-import { selectedPrompts, outboxId } from '@/lib/outbox'
+import { selectedPrompts } from '@/lib/outbox'
+import { promptId } from '@/lib/outbox-items'
 import { resend, unqueue } from '@/lib/sessions'
 import { skillPill, skillRanges } from '@/lib/skills'
 import { useStore } from '@/lib/store'
@@ -69,7 +70,7 @@ export function UserMessage(props: {
     item.format === 'text' &&
     item.images.length > 0 &&
     numbers.length === item.images.length
-  const outboxPromptId = outboxId(item)
+  const outboxPromptId = promptId(item.id)
   const status = useStore((state) =>
     outboxPromptId === null
       ? null

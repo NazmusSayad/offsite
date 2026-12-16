@@ -1,20 +1,37 @@
+import type { CommandAction } from '@offsite/core/items'
+
 export type Status = 'inProgress' | 'completed' | 'failed' | 'declined'
 
 export type UserInput =
   | { type: 'text'; text: string; text_elements: [] }
   | { type: 'image'; url: string }
+  | { type: 'image'; fileId: string }
+  | { type: 'audio' | 'localAudio' }
   | { type: 'localImage'; path: string }
   | { type: 'skill'; name: string; path: string }
   | { type: 'mention'; name: string; path: string }
 
-export type ThreadItem = { id: string } & (
-  | { type: 'userMessage'; content: UserInput[] }
-  | { type: 'agentMessage'; text: string }
+export type ThreadItem = {
+  id: string
+  startedAtMs?: number | null
+  completedAtMs?: number | null
+} & (
+  | { type: 'userMessage'; clientId?: string | null; content: UserInput[] }
+  | {
+      type: 'agentMessage'
+      phase?: 'commentary' | 'partial_answer' | 'final_answer' | null
+      delivery?: 'async' | null
+      text: string
+      questions?: { title: string; options: string[] | null }[] | null
+    }
   | { type: 'plan'; text: string }
   | { type: 'reasoning'; summary: string[]; content: string[] }
   | {
       type: 'commandExecution'
       command: string
+      commandActions?: CommandAction[]
+      exitCode?: number | null
+      durationMs?: number | null
       status: Status
       aggregatedOutput: string | null
     }
@@ -33,11 +50,13 @@ export type ThreadItem = { id: string } & (
       tool: string
       status: Status
       arguments: unknown
-      result: { content: unknown[] } | null
+      result: { content: unknown[]; structuredContent?: unknown } | null
       error: { message: string } | null
     }
   | {
       type: 'dynamicToolCall'
+      namespace?: string | null
+      success?: boolean | null
       tool: string
       arguments: unknown
       status: Status
@@ -67,28 +86,39 @@ export type ThreadItem = { id: string } & (
     }
   | {
       type: 'webSearch'
+      results?: unknown[] | null
       query: string
       action:
-        | { type: 'search'; query: string | null }
+        | { type: 'search'; query: string | null; queries?: string[] | null }
         | { type: 'openPage'; url: string | null }
-        | { type: 'findInPage'; url: string | null }
+        | { type: 'findInPage'; url: string | null; pattern?: string | null }
         | { type: 'other' }
         | null
     }
   | { type: 'imageView'; path: string }
   | { type: 'contextCompaction' }
+  | { type: 'hookPrompt' }
   | {
-      type:
-        | 'hookPrompt'
-        | 'functionCallOutput'
-        | 'sleep'
-        | 'imageGeneration'
-        | 'enteredReviewMode'
-        | 'exitedReviewMode'
+      type: 'functionCallOutput'
+      name: string
+      namespace: string | null
+      output: string | unknown[]
     }
+  | { type: 'sleep'; durationMs: number }
+  | {
+      type: 'imageGeneration'
+      status: string
+      savedPath?: string
+      revisedPrompt: string | null
+      failure?: { type: string } | null
+    }
+  | { type: 'enteredReviewMode' | 'exitedReviewMode'; review: string }
   | {
       type: 'subAgentActivity'
       agentThreadId: string
+      agentPath?: string
+      model?: string | null
+      reasoningEffort?: string | null
       kind: 'started' | 'interacted' | 'interrupted' | 'completed'
     }
 )

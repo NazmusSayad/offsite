@@ -1,6 +1,8 @@
 import type { Item, ItemStatus } from '@offsite/core/items'
 import type { SessionActivity } from '@offsite/core/sessions'
 import { selectedActivity, type State } from '@/lib/store'
+import { distinctAgents } from './agent-items'
+import { commandSummary } from './command-summary'
 
 const labels: Record<ItemStatus, string> = {
   running: 'Running',
@@ -14,7 +16,7 @@ export function threadTasks(
   activity: SessionActivity | undefined
 ) {
   return {
-    agents: items.flatMap((item) =>
+    agents: distinctAgents(items).flatMap((item) =>
       item.kind === 'subagent'
         ? [
             {
@@ -52,7 +54,7 @@ export function selectedTasks(state: State) {
 }
 
 export function taskTitle(item: Extract<Item, { kind: 'command' }>) {
-  return item.description === '' ? item.command : item.description
+  return item.description || commandSummary(item.command).split('\n')[0]
 }
 
 function statusOf(
