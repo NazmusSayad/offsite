@@ -4,6 +4,7 @@ import { machineKey } from '@/api/machines'
 import { editDraft } from '@/features/composer/drafts'
 import type { UserItem } from '@/features/transcript/timeline'
 import { randomId } from '@/lib/utils'
+import { outboxKey, promptId } from './outbox-items'
 import { openSession } from './sessions'
 import {
   activityOf,
@@ -17,7 +18,6 @@ import {
   update,
 } from './store'
 
-const PREFIX = 'outbox:'
 const none: PendingPrompt[] = []
 const startedChats = new Map<string, string>()
 
@@ -112,7 +112,7 @@ export function moveStartedPrompt(
   sessionId: string,
   place: { projectId: string; worktreeId: string | null }
 ) {
-  startedChats.set(machineKey(machine, sessionId), `${PREFIX}${id}`)
+  startedChats.set(machineKey(machine, sessionId), outboxKey(id))
   const saved =
     getState().machines.find((item) => item.id === machine)?.outbox ?? none
   setMachine(machine, {
@@ -206,22 +206,8 @@ export function startingThread(state: State) {
   return state.outbox.some((item) => item.sessionId === null)
 }
 
-export function outboxItems(prompts: OutboxPrompt[]) {
-  return prompts
-    .filter((item) => item.status !== 'queued')
-    .map((item): UserItem => ({
-      id: `${PREFIX}${item.id}`,
-      parent: null,
-      time: null,
-      kind: 'user',
-      text: item.prompt.text,
-      images: item.prompt.images,
-      format: 'text',
-    }))
-}
-
 export function outboxId(item: UserItem) {
-  return item.id.startsWith(PREFIX) ? item.id.slice(PREFIX.length) : null
+  return promptId(item.id)
 }
 
 export function outboxChats(machines: Machine[]) {
@@ -232,7 +218,7 @@ export function outboxChats(machines: Machine[]) {
     .filter((item) => item.sessionId === null)
     .map((item): MachineSession => ({
       machine: item.machine,
-      id: `${PREFIX}${item.id}`,
+      id: outboxKey(item.id),
       provider: item.provider,
       title: item.prompt.text === '' ? 'New thread' : item.prompt.text,
       projectId: item.projectId,
@@ -252,12 +238,10 @@ export function chatKey(chat: Pick<MachineSession, 'machine' | 'id'>) {
 }
 
 export function chatSessionId(id: string) {
-  return id.startsWith(PREFIX) ? null : id
+  return promptId(id) === null ? id : null
 }
 
-export function chatPending(id: string) {
-  return id.startsWith(PREFIX) ? id.slice(PREFIX.length) : null
-}
+export { promptId as chatPending }
 
 export function chatSelection(
   chat: Pick<MachineSession, 'machine' | 'projectId' | 'worktreeId' | 'id'>
@@ -267,10 +251,8 @@ export function chatSelection(
     projectId: chat.projectId,
     worktreeId: chat.worktreeId,
   }
-  if (chat.id.startsWith(PREFIX)) {
-    return { ...place, sessionId: null, pending: chat.id.slice(PREFIX.length) }
-  }
-  return { ...place, sessionId: chat.id, pending: null }
+  const pending = promptId(chat.id)
+  return { ...place, sessionId: pending === null ? chat.id : null, pending }
 }
 
 export function chatSelected(
@@ -292,9 +274,8 @@ export function pendingTitle(state: State) {
     return null
   }
   return (
-    outboxChats(state.machines).find(
-      (chat) => chat.id === `${PREFIX}${pending}`
-    )?.title ?? null
+    outboxChats(state.machines).find((chat) => chat.id === outboxKey(pending))
+      ?.title ?? null
   )
 }
 
@@ -305,8 +286,7 @@ export function notSent(state: State, session: MachineSession) {
       machine.outbox.some(
         (item) =>
           item.status === 'failed' &&
-          (item.sessionId === session.id ||
-            `${PREFIX}${item.id}` === session.id)
+          (item.sessionId === session.id || outboxKey(item.id) === session.id)
       )
   )
 }

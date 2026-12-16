@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mergeTranscriptItems } from '@/api/transcript-items'
 import { addToOutbox, receiveOutbox, selectedPrompts } from '@/lib/outbox'
 import type { State } from '@/lib/store'
-import { listKey, liveRows } from './timeline'
+import { listKey, mainRows } from './timeline'
 
 vi.mock('@/api/machines', () => ({}))
 vi.mock('@/features/composer/drafts', () => ({}))
@@ -64,9 +64,10 @@ let sequence: number
 const snapshots: string[][] = []
 
 function keys() {
-  return liveRows(state.items, selectedPrompts(state), true, false, '').map(
-    listKey
-  )
+  return mainRows(state.items, true, '', {
+    prompts: selectedPrompts(state),
+    sending: false,
+  }).map(listKey)
 }
 function send(): OutboxPrompt {
   const id = addToOutbox(selection, prompt, 'steer', 'active')

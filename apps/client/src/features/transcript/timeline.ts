@@ -1,6 +1,6 @@
 import type { Item } from '@offsite/core/items'
 import type { WorkItem } from '@/features/transcript/tool-details'
-import { outboxItems } from '@/lib/outbox'
+import { outboxKey, placePrompts } from '@/lib/outbox-items'
 import type { PendingPrompt } from '@/lib/store'
 import { activeWork } from './activity-summary'
 import { distinctAgents } from './agent-items'
@@ -17,8 +17,6 @@ export type QuestionItem = Extract<Item, { kind: 'question' }>
 export type ReceivedItem = Extract<Item, { kind: 'received_message' }>
 
 export type SessionItem = Extract<Item, { kind: 'session_message' }>
-
-type Turn = { prompt: UserItem | null; first: boolean; items: Item[] }
 
 export type Row =
   | { kind: 'user'; key: string; item: UserItem; first: boolean }
@@ -51,7 +49,7 @@ export type Row =
   | { kind: 'question'; key: string; item: QuestionItem }
 
 function userKey(item: UserItem) {
-  return item.clientId ? `outbox:${item.clientId}` : item.id
+  return item.clientId ? outboxKey(item.clientId) : item.id
 }
 
 export function listKey(row: Row) {
@@ -65,80 +63,58 @@ export function isTool(row: Row) {
   return row.kind === 'group' || row.kind === 'agent'
 }
 
-function turnRows(
-  turn: Turn,
-  live: { partial: string } | null,
-  activeTurnId: string | undefined
-): Row[] {
-  const rows: Row[] = []
-  const turnKey = turn.prompt
-    ? userKey(turn.prompt)
-    : (turn.items.at(0)?.id ?? 'start')
-  let assistants = 0
+function userRow(item: UserItem, first: boolean): Row {
+  return { kind: 'user', key: item.id, item, first }
+}
 
-  if (turn.prompt !== null) {
-    rows.push({
-      kind: 'user',
-      key: turn.prompt.id,
-      item: turn.prompt,
-      first: turn.first,
-    })
-  }
-
-  for (const item of turn.items) {
-    // A steer starts another display segment within the same Codex turn.
-    const active =
-      live !== null ||
-      (activeTurnId !== undefined && item.turnId === activeTurnId)
-    const row = rowOf(item, active, `${turnKey}:assistant:${assistants}`)
-    if (row?.kind === 'assistant') {
-      assistants++
+function finishSegment(
+  rows: Row[],
+  last: Row | undefined,
+  key: string,
+  assistants: number,
+  partial: string | null
+) {
+  if (partial === null) {
+    if (
+      last?.kind === 'assistant' &&
+      !last.async &&
+      !last.phase &&
+      !last.streaming
+    ) {
+      last.meta = true
     }
-    const previous = rows.at(-1)
-    if (row?.kind === 'group' && previous?.kind === 'group') {
-      previous.entries.push(...row.entries)
-      previous.live ||= row.live
-    } else if (row !== null) {
-      rows.push(row)
-    }
+    return
   }
-
-  const last = rows.at(-1)
-  if (live !== null && live.partial === '' && last?.kind === 'group') {
-    rows[rows.length - 1] = { ...last, live: true }
-  }
-  if (live !== null && live.partial !== '') {
+  if (partial !== '') {
     rows.push({
       kind: 'assistant',
-      key: `${turnKey}:partial`,
-      slot: `${turnKey}:assistant:${assistants}`,
+      key: `${key}:partial`,
+      slot: `${key}:assistant:${assistants}`,
       message: '',
-      text: live.partial,
+      text: partial,
       time: null,
       streaming: true,
       meta: false,
     })
+    return
   }
-  const activeGroup =
-    last?.kind === 'group' && activeWork(last.entries) !== undefined
-  const responding = last?.kind === 'assistant' && (last.streaming || last.meta)
-  if (live !== null && live.partial === '' && !activeGroup && !responding) {
-    rows.push({ kind: 'working', key: `${turnKey}:working` })
+  if (last?.kind === 'group') {
+    last.live = true
+    if (activeWork(last.entries) !== undefined) {
+      return
+    }
   }
-
-  if (
-    live === null &&
-    last?.kind === 'assistant' &&
-    !last.async &&
-    !last.phase &&
-    !last.streaming
-  ) {
-    rows[rows.length - 1] = { ...last, meta: true }
+  if (last?.kind === 'assistant' && (last.streaming || last.meta)) {
+    return
   }
-  return rows
+  rows.push({ kind: 'working', key: `${key}:working` })
 }
 
-function rowOf(item: Item, live: boolean, slot: string): Row | null {
+function rowOf(
+  item: Exclude<Item, UserItem>,
+  live: boolean,
+  slot: string
+): Row | null {
   switch (item.kind) {
     case 'assistant':
       if ((item.turnId || item.streaming) && !item.text.trim()) {
@@ -161,6 +137,10 @@ function rowOf(item: Item, live: boolean, slot: string): Row | null {
     case 'web_search':
     case 'skill':
     case 'tool':
+    case 'command':
+      if (item.kind === 'command' && item.background !== null) {
+        return { kind: 'agent', key: item.id, item, live }
+      }
       return {
         kind: 'group',
         key: `group:${item.id}`,
@@ -171,16 +151,6 @@ function rowOf(item: Item, live: boolean, slot: string): Row | null {
           item.kind !== 'reasoning' &&
           item.status === 'running',
       }
-    case 'command':
-      return item.background === null
-        ? {
-            kind: 'group',
-            key: `group:${item.id}`,
-            entries: [item],
-            live:
-              live && item.turnId !== undefined && item.status === 'running',
-          }
-        : { kind: 'agent', key: item.id, item, live }
     case 'subagent':
     case 'agent_message':
       return { kind: 'agent', key: item.id, item, live }
@@ -203,18 +173,9 @@ function rowOf(item: Item, live: boolean, slot: string): Row | null {
       }
     case 'error':
       return { kind: 'error', key: item.id, text: item.text, time: item.time }
-    case 'user':
     case 'todo_list':
       return null
   }
-}
-
-export function mainRows(items: Item[], running: boolean, partial: string) {
-  return conversationRows(
-    items.filter((item) => item.parent === null),
-    running,
-    partial
-  )
 }
 
 export function conversationRows(
@@ -223,142 +184,91 @@ export function conversationRows(
   partial: string,
   first = true
 ) {
-  const turns: Turn[] = []
-  let answered = !first
+  const visible = distinctAgents(items)
+  const starts: number[] = []
   let turnId: string | undefined
-  for (const item of distinctAgents(items)) {
+  for (const [index, item] of visible.entries()) {
     const newTurn =
       item.turnId !== undefined &&
       turnId !== undefined &&
       item.turnId !== turnId
+    if (index === 0 || item.kind === 'user' || newTurn) {
+      starts.push(index)
+    }
     turnId = item.turnId ?? turnId
-    if (item.kind === 'user') {
-      turns.push({ prompt: item, first: !answered, items: [] })
-      answered = true
-      continue
-    }
-    if (item.kind !== 'notice' && item.kind !== 'error') {
-      answered = true
-    }
-    if (turns.length === 0 || newTurn) {
-      turns.push({
-        prompt: null,
-        first: turns.length === 0 && first,
-        items: [],
-      })
-    }
-    turns[turns.length - 1].items.push(item)
   }
-  const rows = turns.flatMap((turn, index) =>
-    turnRows(
-      turn,
-      running && index === turns.length - 1 ? { partial } : null,
-      running ? turnId : undefined
-    )
-  )
-  if (running && turns.length === 0) {
+
+  const rows: Row[] = []
+  let firstPrompt = first
+  for (const [index, start] of starts.entries()) {
+    const end = starts[index + 1] ?? visible.length
+    const head = visible[start]
+    const key = head.kind === 'user' ? userKey(head) : head.id
+    const live = running && end === visible.length
+    let assistants = 0
+    let last: Row | undefined
+    for (let i = start; i < end; i++) {
+      const item = visible[i]
+      // A steer starts a new segment, but earlier work in the same
+      // Codex turn can still be running.
+      const active =
+        live || (running && turnId !== undefined && item.turnId === turnId)
+      const row =
+        item.kind === 'user'
+          ? userRow(item, firstPrompt)
+          : rowOf(item, active, `${key}:assistant:${assistants}`)
+      if (item.kind !== 'notice' && item.kind !== 'error') {
+        firstPrompt = false
+      }
+      if (row === null) {
+        continue
+      }
+      if (row.kind === 'group' && last?.kind === 'group') {
+        last.entries.push(...row.entries)
+        last.live ||= row.live
+        continue
+      }
+      if (row.kind === 'assistant') {
+        assistants++
+      }
+      rows.push(row)
+      last = row
+    }
+    finishSegment(rows, last, key, assistants, live ? partial : null)
+  }
+  if (running && visible.length === 0) {
     rows.push({ kind: 'working', key: 'working' })
   }
   return rows
 }
 
-function pendingPrompts(items: Item[], prompts: PendingPrompt[]) {
-  if (prompts.length === 0) {
-    return prompts
-  }
-  const delivered = new Set<string>()
-  const legacy: UserItem[] = []
-  for (const item of items) {
-    if (item.kind !== 'user' || item.parent !== null) {
-      continue
-    }
-    if (item.clientId !== undefined) {
-      delivered.add(item.clientId)
-    } else {
-      legacy.push(item)
-    }
-  }
-  return prompts.filter((prompt) => {
-    if (prompt.status === 'failed') {
-      return true
-    }
-    if (prompt.status === 'queued' || delivered.has(prompt.id)) {
-      return false
-    }
-    // Older providers don't echo the prompt ID. Each delivered message
-    // can account for only one send, even when the user repeats the text.
-    const match = legacy.findIndex(
-      (item) =>
-        item.time !== null &&
-        item.time >= prompt.createdAt &&
-        item.text === prompt.prompt.text &&
-        item.images.length === prompt.prompt.images.length
-    )
-    if (match === -1) {
-      return true
-    }
-    legacy.splice(match, 1)
-    return false
-  })
-}
-
-export function liveRows(
+export function mainRows(
   items: Item[],
-  prompts: PendingPrompt[],
   running: boolean,
-  sending: boolean,
-  partial: string
+  partial: string,
+  outbox?: { prompts: PendingPrompt[]; sending: boolean }
 ) {
-  const pending = pendingPrompts(items, prompts)
-  if (pending.length === 0 && !sending) {
-    return mainRows(items, running, partial)
+  const { prompts = [], sending = false } = outbox ?? {}
+  const { visible, trailing, lastPending } = placePrompts(items, prompts)
+  if (items.length === 0 && trailing.length > 0) {
+    return conversationRows(trailing, running || sending, partial)
   }
-  const outbox = outboxItems(pending)
-  // Keep a steer where it was typed while new commentary and tools arrive.
-  // As soon as Codex acknowledges it, the provider owns its position.
-  const visible = items.slice()
-  const trailing: UserItem[] = []
-  let lastUser = -1
-  if (outbox.length > 0) {
-    for (let index = items.length - 1; index >= 0; index--) {
-      if (items[index].parent === null && items[index].kind === 'user') {
-        lastUser = index
-        break
-      }
-    }
-  }
-  for (const [index, item] of outbox.entries()) {
-    const after = pending[index].afterItemId
-    const at = after
-      ? visible.findIndex(
-          (entry) => entry.id === after && entry.parent === null
-        )
-      : -1
-    if (at === -1) {
-      trailing.push(item)
-      continue
-    }
-    // A previous send may have been acknowledged since this one was typed.
-    lastUser = Math.max(at, lastUser) + 1
-    visible.splice(lastUser, 0, item)
-  }
-  const waiting = items.length === 0 && trailing.length > 0
-  const rows = mainRows(visible, running && !waiting, partial)
-  const last = rows.at(-1)
-  const sendingPrompt =
-    trailing.length > 0 && pending.at(-1)?.status !== 'failed'
-  if (last?.kind === 'working' && sendingPrompt) {
+
+  const rows = conversationRows(visible, running, partial)
+  const tail = trailing.at(-1)
+  // A failed send stays below the current turn's working indicator.
+  const moveWorking =
+    tail !== undefined &&
+    lastPending?.status !== 'failed' &&
+    rows.at(-1)?.kind === 'working'
+  if (moveWorking) {
     rows.pop()
   }
-  return [
-    ...rows,
-    ...conversationRows(
-      trailing,
-      sending ||
-        (running && waiting) ||
-        (last?.kind === 'working' && sendingPrompt),
-      waiting ? partial : '',
-      waiting
-    ),
-  ]
+  for (const item of trailing) {
+    rows.push(userRow(item, false))
+  }
+  if (sending || moveWorking) {
+    rows.push({ kind: 'working', key: tail ? `${tail.id}:working` : 'working' })
+  }
+  return rows
 }

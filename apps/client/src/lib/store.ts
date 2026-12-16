@@ -40,6 +40,7 @@ import { ConnectionError } from '@/api/connection'
 import { machineKey } from '@/api/machines'
 import { logger } from '@/lib/log'
 import { errorMessage } from '@/lib/utils'
+import { outboxKey } from './outbox-items'
 import { type Prefs, savePrefs } from './prefs'
 import { applyTheme } from './theme'
 
@@ -287,7 +288,7 @@ export function draftKey(selection: Selection) {
     return machineKey(selection.machine, selection.sessionId)
   }
   if (selection.pending !== null) {
-    return machineKey(selection.machine, `outbox:${selection.pending}`)
+    return machineKey(selection.machine, outboxKey(selection.pending))
   }
   return 'new'
 }

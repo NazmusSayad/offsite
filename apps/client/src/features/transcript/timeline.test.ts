@@ -1,11 +1,6 @@
 import type { Item, OutboxPrompt } from '@offsite/core/items'
-import { describe, expect, it, vi } from 'vitest'
-import { conversationRows, liveRows, mainRows } from './timeline'
-
-vi.mock('@/lib/outbox', () => ({
-  outboxItems: (prompts: OutboxPrompt[]) =>
-    prompts.map((prompt) => ({ ...user, id: prompt.id })),
-}))
+import { describe, expect, it } from 'vitest'
+import { conversationRows, mainRows } from './timeline'
 
 const user: Item = {
   kind: 'user',
@@ -37,6 +32,18 @@ const tool: Item = {
   input: {},
   output: '',
   status: 'completed',
+}
+
+const prompt: OutboxPrompt = {
+  id: 'send',
+  sessionId: 's',
+  projectId: 'p',
+  worktreeId: null,
+  provider: 'codex',
+  status: 'sending',
+  sessionStatus: 'active',
+  createdAt: 0,
+  prompt: { text: 'Ask', images: [] },
 }
 
 describe('transcript boundaries', () => {
@@ -109,55 +116,54 @@ describe('transcript boundaries', () => {
   })
 
   it('matches the specific sent prompt and keeps identical unsent messages', () => {
-    const prompt: OutboxPrompt = {
-      id: 'send',
-      sessionId: 's',
-      projectId: 'p',
-      worktreeId: null,
-      provider: 'codex',
-      status: 'sending',
-      sessionStatus: 'active',
-      createdAt: 0,
-      prompt: { text: 'Ask', images: [] },
-    }
-    const rows = liveRows(
-      [{ ...user, clientId: 'send' }],
-      [
+    const rows = mainRows([{ ...user, clientId: 'send' }], false, '', {
+      prompts: [
         prompt,
         { ...prompt, id: 'repeat' },
         { ...prompt, id: 'failed', status: 'failed' },
       ],
-      false,
-      false,
-      ''
-    )
-    expect(rows.map((row) => row.key)).toEqual(['u', 'repeat', 'failed'])
+      sending: false,
+    })
+    expect(rows.map((row) => row.key)).toEqual([
+      'u',
+      'outbox:repeat',
+      'outbox:failed',
+    ])
     expect(rows[1]).toMatchObject({ first: false })
   })
 
   it('does not match two identical sends to one legacy user message', () => {
-    const prompt: OutboxPrompt = {
-      id: 'first',
-      sessionId: 's',
-      projectId: 'p',
-      worktreeId: null,
-      provider: 'codex',
-      status: 'sending',
-      sessionStatus: 'active',
-      createdAt: 0,
-      prompt: { text: 'Ask', images: [] },
-    }
-    const rows = liveRows(
-      [user],
-      [prompt, { ...prompt, id: 'second' }],
-      true,
-      false,
-      ''
-    )
+    const rows = mainRows([user], true, '', {
+      prompts: [prompt, { ...prompt, id: 'second' }],
+      sending: false,
+    })
     expect(rows.map((row) => row.key)).toEqual([
       'u',
-      'second',
-      'second:working',
+      'outbox:second',
+      'outbox:second:working',
+    ])
+  })
+
+  it('shows a first pending send with its partial reply and hides queued prompts', () => {
+    const rows = mainRows([], true, 'Starting', {
+      prompts: [prompt, { ...prompt, id: 'queued', status: 'queued' }],
+      sending: false,
+    })
+    expect(rows).toMatchObject([
+      { kind: 'user', first: true, key: 'outbox:send', item: { text: 'Ask' } },
+      { kind: 'assistant', slot: 'outbox:send:assistant:0', text: 'Starting' },
+    ])
+  })
+
+  it('keeps the working indicator on the active turn when a follow-up fails', () => {
+    const rows = mainRows([user], true, '', {
+      prompts: [{ ...prompt, status: 'failed' }],
+      sending: false,
+    })
+    expect(rows.map((row) => row.key)).toEqual([
+      'u',
+      'u:working',
+      'outbox:send',
     ])
   })
 

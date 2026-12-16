@@ -37,7 +37,6 @@ import { threadTasks } from '@/features/transcript/tasks'
 import {
   isTool,
   listKey,
-  liveRows,
   mainRows,
   type Row,
 } from '@/features/transcript/timeline'
@@ -124,7 +123,10 @@ function TranscriptView(props: { onOpenTask: (id: string) => void }) {
     )
   const rows = [
     ...olderRows,
-    ...liveRows(items, loaded ? prompts : [], running, sending, partial),
+    ...mainRows(items, running, partial, {
+      prompts: loaded ? prompts : [],
+      sending,
+    }),
   ]
   const selected = useSelectedRows(scroller)
   const firstSelected = rows.findIndex((row) => row.key === selected?.first)
