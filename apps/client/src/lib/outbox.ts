@@ -2,7 +2,6 @@ import type { PromptDelivery } from '@offsite/core/config'
 import type { Prompt, OutboxPrompt } from '@offsite/core/items'
 import { machineKey } from '@/api/machines'
 import { editDraft } from '@/features/composer/drafts'
-import type { UserItem } from '@/features/transcript/timeline'
 import { randomId } from '@/lib/utils'
 import { outboxKey, promptId } from './outbox-items'
 import { openSession } from './sessions'
@@ -206,10 +205,6 @@ export function startingThread(state: State) {
   return state.outbox.some((item) => item.sessionId === null)
 }
 
-export function outboxId(item: UserItem) {
-  return promptId(item.id)
-}
-
 export function outboxChats(machines: Machine[]) {
   return machines
     .flatMap((machine) =>
@@ -240,8 +235,6 @@ export function chatKey(chat: Pick<MachineSession, 'machine' | 'id'>) {
 export function chatSessionId(id: string) {
   return promptId(id) === null ? id : null
 }
-
-export { promptId as chatPending }
 
 export function chatSelection(
   chat: Pick<MachineSession, 'machine' | 'projectId' | 'worktreeId' | 'id'>

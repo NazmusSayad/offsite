@@ -11,7 +11,8 @@ import {
   providerSettings,
   refreshSettings,
 } from './accounts'
-import { chatPending, chatSessionId } from './outbox'
+import { chatSessionId } from './outbox'
+import { promptId } from './outbox-items'
 import { readSession } from './reads'
 import { router } from './router'
 import { bumpSession } from './sent-sessions'
@@ -326,7 +327,7 @@ export async function editSession(
   patch: SessionPatch
 ) {
   const state = getState()
-  const pending = chatPending(id)
+  const pending = promptId(id)
   if (pending !== null) {
     const status = patch.status
     if (status === undefined || patch.title !== undefined) {
@@ -400,7 +401,7 @@ export async function deactivateSession(
   if (
     selection?.machine === machine &&
     selection.sessionId === chatSessionId(id) &&
-    selection.pending === chatPending(id)
+    selection.pending === promptId(id)
   ) {
     const latest = getState()
       .sessions.filter(

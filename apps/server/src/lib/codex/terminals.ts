@@ -15,7 +15,6 @@ type Owner = {
 
 export class CodexTerminals {
   private readonly owner: Owner
-  private readonly commands = new Map<string, string>()
   readonly active = new Map<string, string>()
   private timer?: NodeJS.Timeout
   private checking = false
@@ -27,14 +26,12 @@ export class CodexTerminals {
 
   track(item: Command) {
     if (item.status === 'running') {
-      if (item.turnId && !this.commands.has(item.id)) {
-        this.commands.set(item.id, item.id.slice(item.turnId.length + 1))
+      if (item.turnId) {
         this.schedule(800)
       }
       return false
     }
-    this.commands.delete(item.id)
-    if (!this.commands.size) {
+    if (this.watched().length === 0) {
       clearTimeout(this.timer)
       this.timer = undefined
     }
@@ -46,8 +43,21 @@ export class CodexTerminals {
     clearTimeout(this.timer)
   }
 
+  private watched() {
+    return [...this.owner.items.values()].flatMap((item) =>
+      item.kind === 'command' && item.status === 'running' && item.turnId
+        ? [{ item, key: item.id.slice(item.turnId.length + 1) }]
+        : []
+    )
+  }
+
   private schedule(delay: number) {
-    if (this.closed || this.timer || this.checking || !this.commands.size) {
+    if (
+      this.closed ||
+      this.timer ||
+      this.checking ||
+      this.watched().length === 0
+    ) {
       return
     }
     this.timer = setTimeout(() => void this.refresh(), delay)
@@ -73,7 +83,7 @@ export class CodexTerminals {
   async refresh() {
     clearTimeout(this.timer)
     this.timer = undefined
-    if (this.closed || this.checking || !this.commands.size) {
+    if (this.closed || this.checking || this.watched().length === 0) {
       return
     }
     this.checking = true
@@ -82,12 +92,10 @@ export class CodexTerminals {
       if (this.closed) {
         return
       }
-      for (const [id, key] of this.commands) {
-        const item = this.owner.items.get(id)
-        if (item?.kind !== 'command' || item.status !== 'running') {
-          continue
-        }
-        const processId = listed.get(key)
+      for (const entry of this.watched()) {
+        const item = entry.item
+        const id = item.id
+        const processId = listed.get(entry.key)
         if (processId !== undefined && !this.active.has(id)) {
           this.active.set(id, processId)
           this.owner.update({
@@ -116,11 +124,11 @@ export class CodexTerminals {
 
   async stop(id: string) {
     const processId = this.active.get(id)
-    const key = this.commands.get(id)
+    const entry = this.watched().find((watched) => watched.item.id === id)
     if (
       !processId ||
-      !key ||
-      (await this.list()).get(key) !== processId ||
+      !entry ||
+      (await this.list()).get(entry.key) !== processId ||
       this.closed ||
       this.active.get(id) !== processId
     ) {
