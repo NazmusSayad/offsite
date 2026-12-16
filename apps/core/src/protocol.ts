@@ -482,7 +482,7 @@ export type ServerEvent =
       partial: string
     }
   | { type: 'items'; sessionId: string; items: Item[] }
-  | { type: 'delta'; sessionId: string; text: string }
+  | { type: 'delta'; sessionId: string; text: string; itemId?: string }
   | { type: 'request'; sessionId: string; request: PermissionRequest }
   | { type: 'requestDone'; sessionId: string; requestId: string }
   | { type: 'sideQuests'; sessionId: string; sideQuests: SideQuest[] }

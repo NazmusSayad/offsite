@@ -55,7 +55,9 @@ export type Selection = {
 
 export type Place = Pick<Selection, 'machine' | 'projectId' | 'worktreeId'>
 
-export type MachineOutboxPrompt = OutboxPrompt & { machine: string }
+// Browser-only position for an in-flight message. Never sent to the provider.
+export type PendingPrompt = OutboxPrompt & { afterItemId?: string }
+export type MachineOutboxPrompt = PendingPrompt & { machine: string }
 
 export type SettingsPage =
   | 'General'
@@ -107,7 +109,7 @@ export type Machine = {
   terminals: TerminalTab[]
   bookmarks: BookmarkRef[]
   bookmarkList: Bookmark[] | null
-  outbox: OutboxPrompt[]
+  outbox: PendingPrompt[]
 }
 
 export type MachineProject = Project & { machine: string }

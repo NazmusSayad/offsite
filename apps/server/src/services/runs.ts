@@ -410,6 +410,7 @@ async function sendExisting(
       (await changedElsewhere(existing))) ||
     (existing?.provider === 'codex' &&
       !existing.running &&
+      existing.backgroundTasks === 0 &&
       existing.pending.size === 0 &&
       (listedUpdatedAt('codex', sessionId) ?? 0) > existing.activeAt)
   ) {

@@ -1,12 +1,15 @@
+import { randomUUID } from 'node:crypto'
+import { inStartOrder } from '@offsite/core/item-order'
 import type {
   ImageAttachment,
   Item,
   ItemImage,
   ItemStatus,
 } from '@offsite/core/items'
-import type { TaskStatus } from '@offsite/core/sessions'
 import { isRecord } from '../claude/content.ts'
 import { saveImage } from '../images.ts'
+import { CodexAgents } from './agents.ts'
+import { contentText, webDetails } from './output.ts'
 import type { Status, ThreadItem, Turn, UserInput } from './types.ts'
 
 const statuses: Record<Status | 'interrupted', ItemStatus> = {
@@ -18,19 +21,53 @@ const statuses: Record<Status | 'interrupted', ItemStatus> = {
 }
 
 export function turnItems(turns: Turn[], parent: string | null) {
-  return turns.flatMap((turn) => [
-    ...turn.items.flatMap((item) =>
-      toItems(
-        turn.id,
-        item,
+  const agents = new CodexAgents()
+  const history = turns.flatMap((turn) => {
+    const time = turn.startedAt === null ? null : turn.startedAt * 1000
+    const items = inStartOrder(turn.items).flatMap((item) => {
+      agents.record(item)
+      return toItems(turn.id, item, parent, time)
+    })
+    if (turn.status === 'failed' && turn.error !== null) {
+      items.push({
+        ...errorItem(turn.error.message, turn.id),
         parent,
-        turn.startedAt === null ? null : turn.startedAt * 1000
-      )
-    ),
-    ...(turn.status === 'failed' && turn.error !== null
-      ? [errorItem(`${turn.id}:error`, turn.error.message)]
-      : []),
-  ])
+        time,
+      })
+    }
+    if (turn.status === 'failed' || turn.status === 'interrupted') {
+      return items.map(stopItem)
+    }
+    return items
+  })
+  return history.map((item) => {
+    if (item.kind === 'subagent' && item.agentId) {
+      return { ...item, status: agents.states.get(item.agentId) ?? item.status }
+    }
+    return item
+  })
+}
+
+function stopItem(item: Item): Item {
+  if (item.kind === 'assistant' && item.streaming) {
+    return { ...item, phase: 'partial_answer', streaming: false }
+  }
+  return 'status' in item && item.status === 'running'
+    ? { ...item, status: 'stopped' }
+    : item
+}
+
+export function* stoppedItems(turnId: string, items: Iterable<Item>) {
+  for (const item of items) {
+    if (
+      item.id.startsWith(turnId + ':') &&
+      !(item.kind === 'command' && item.background !== null) &&
+      (('status' in item && item.status === 'running') ||
+        (item.kind === 'assistant' && item.streaming))
+    ) {
+      yield stopItem(item)
+    }
+  }
 }
 
 export function itemId(turnId: string, id: string) {
@@ -45,32 +82,97 @@ export function turnOf(itemId: string) {
   return itemId.slice(0, index)
 }
 
-export function errorItem(id: string, text: string): Item {
-  return { id, parent: null, time: Date.now(), kind: 'error', text }
+export function errorItem(text: string, turnId?: string): Item {
+  return {
+    id: turnId ? itemId(turnId, 'error') : randomUUID(),
+    turnId,
+    parent: null,
+    time: Date.now(),
+    kind: 'error',
+    text,
+  }
 }
 
 export function toItems(
   turnId: string,
   item: ThreadItem,
   parent: string | null,
-  time: number | null
+  time: number | null,
+  started = false
 ): Item[] {
-  const base = { id: itemId(turnId, item.id), parent, time }
+  const base = {
+    id: itemId(turnId, item.id),
+    turnId,
+    parent,
+    startedAtMs: item.startedAtMs ?? undefined,
+    time: item.startedAtMs ?? item.completedAtMs ?? time,
+  }
+  const status = started ? 'running' : 'completed'
   switch (item.type) {
     case 'userMessage':
       return [
         {
           ...base,
           kind: 'user',
+          clientId: item.clientId ?? undefined,
           text: item.content.flatMap(userText).join('\n').trim(),
           images: item.content.flatMap(userImages),
           format: 'text',
         },
       ]
-    case 'agentMessage':
-      return item.text.trim() === ''
-        ? []
-        : [{ ...base, kind: 'assistant', text: item.text, message: base.id }]
+    case 'agentMessage': {
+      // Async questions also carry a plain-text copy for older clients.
+      const questions = (item.questions ?? []).map((question) =>
+        [
+          question.title,
+          ...(question.options ?? []).map((option) => '- ' + option),
+        ].join('\n')
+      )
+      const text = item.text.trim()
+      if (
+        item.questions?.length &&
+        (!text ||
+          text === questions.join('\n\n') ||
+          text === questions.join('\n'))
+      ) {
+        return [
+          {
+            ...base,
+            kind: 'question',
+            status,
+            answers: null,
+            questions: item.questions.map(({ title, options }) => ({
+              question: title,
+              header: '',
+              multiSelect: false,
+              options: (options ?? []).map((label) => ({
+                label,
+                description: '',
+              })),
+            })),
+          },
+        ]
+      }
+      if (!started && !text && !questions.length) {
+        return []
+      }
+      return [
+        {
+          ...base,
+          kind: 'assistant',
+          text: [
+            item.text,
+            ...questions.filter((question) => !item.text.includes(question)),
+          ]
+            .filter(Boolean)
+            .join('\n\n'),
+          message: base.id,
+          phase: item.phase ?? undefined,
+          async: item.delivery === 'async',
+          streaming: started,
+        },
+      ]
+    }
     case 'reasoning': {
       const text = [...item.summary, ...item.content].join('\n\n').trim()
       return text === '' ? [] : [{ ...base, kind: 'reasoning', text }]
@@ -83,6 +185,9 @@ export function toItems(
           ...base,
           kind: 'command',
           command: item.command,
+          actions: item.commandActions,
+          exitCode: item.exitCode,
+          durationMs: item.durationMs,
           description: '',
           output: item.aggregatedOutput ?? '',
           status: statuses[item.status],
@@ -113,19 +218,41 @@ export function toItems(
           input: record(item.arguments),
           output:
             item.error?.message ??
-            (item.result === null ? '' : contentText(item.result.content)),
+            (item.result === null
+              ? ''
+              : contentText(item.result.content) ||
+                (item.result.structuredContent == null
+                  ? ''
+                  : JSON.stringify(item.result.structuredContent, null, 2))),
           status: statuses[item.status],
         },
       ]
+    case 'functionCallOutput':
     case 'dynamicToolCall':
       return [
         {
           ...base,
           kind: 'tool',
-          name: item.tool,
-          input: record(item.arguments),
-          output: contentText(item.contentItems ?? []),
-          status: statuses[item.status],
+          name: [
+            item.namespace,
+            item.type === 'functionCallOutput' ? item.name : item.tool,
+          ]
+            .filter(Boolean)
+            .join('.'),
+          input:
+            item.type === 'functionCallOutput' ? {} : record(item.arguments),
+          output:
+            item.type === 'functionCallOutput'
+              ? typeof item.output === 'string'
+                ? item.output
+                : contentText(item.output)
+              : contentText(item.contentItems ?? []),
+          status:
+            item.type === 'functionCallOutput'
+              ? status
+              : item.success === false
+                ? 'failed'
+                : statuses[item.status],
         },
       ]
     case 'collabAgentToolCall':
@@ -147,8 +274,16 @@ export function toItems(
         {
           ...base,
           kind: 'agent_message',
-          target: item.receiverThreadIds[0] ?? null,
-          summary: item.prompt ?? item.tool,
+          action: item.tool,
+          target:
+            item.receiverThreadIds.length === 1
+              ? item.receiverThreadIds[0]
+              : null,
+          summary:
+            item.prompt ??
+            (item.receiverThreadIds.length > 1
+              ? item.receiverThreadIds.length + ' agents'
+              : ''),
           status: statuses[item.status],
         },
       ]
@@ -157,20 +292,9 @@ export function toItems(
         {
           ...base,
           kind: 'web_search',
-          query:
-            item.action?.type === 'search'
-              ? (item.action.query ?? item.query)
-              : item.query === ''
-                ? null
-                : item.query,
-          url:
-            item.action?.type === 'openPage' ||
-            item.action?.type === 'findInPage'
-              ? item.action.url
-              : null,
-          results: [],
+          ...webDetails(item),
           output: '',
-          status: 'completed',
+          status,
         },
       ]
     case 'imageView':
@@ -181,18 +305,69 @@ export function toItems(
           name: 'view_image',
           input: { path: item.path },
           output: '',
-          status: 'completed',
+          status,
+        },
+      ]
+    case 'imageGeneration':
+      return [
+        {
+          ...base,
+          kind: 'tool',
+          name: 'generate_image',
+          input: { path: item.savedPath, prompt: item.revisedPrompt },
+          output: item.failure?.type ?? '',
+          status: item.failure || item.status === 'failed' ? 'failed' : status,
+        },
+      ]
+    case 'sleep':
+      return [
+        {
+          ...base,
+          kind: 'tool',
+          name: 'sleep',
+          input: { durationMs: item.durationMs },
+          output: '',
+          status,
+        },
+      ]
+    case 'enteredReviewMode':
+    case 'exitedReviewMode':
+      return [
+        {
+          ...base,
+          kind: 'notice',
+          text: [
+            item.type === 'enteredReviewMode'
+              ? 'Started review'
+              : 'Finished review',
+            item.review,
+          ]
+            .filter(Boolean)
+            .join(' — '),
         },
       ]
     case 'contextCompaction':
       return [{ ...base, kind: 'compaction', summary: null }]
-    case 'hookPrompt':
-    case 'functionCallOutput':
     case 'subAgentActivity':
-    case 'sleep':
-    case 'imageGeneration':
-    case 'enteredReviewMode':
-    case 'exitedReviewMode':
+      return item.kind === 'started'
+        ? [
+            {
+              ...base,
+              kind: 'subagent',
+              activityOnly: true,
+              agent: item.agentPath?.split('/').at(-1) || item.model || 'Agent',
+              agentId: item.agentThreadId,
+              description: item.agentPath ?? '',
+              model: item.model ?? null,
+              effort: item.reasoningEffort ?? null,
+              status: 'running',
+            },
+          ]
+        : []
+    case 'hookPrompt':
+      return []
+    default:
+      // New app-server item types must not break the rest of the turn.
       return []
   }
 }
@@ -205,7 +380,13 @@ function userText(input: UserInput) {
     case 'mention':
       return [`$${input.name}`]
     case 'image':
+      return 'url' in input && input.url.startsWith('data:') ? [] : ['[Image]']
     case 'localImage':
+      return [input.path]
+    case 'audio':
+    case 'localAudio':
+      return ['[Audio]']
+    default:
       return []
   }
 }
@@ -231,7 +412,7 @@ export async function imageInputs(
 }
 
 function userImages(input: UserInput): ItemImage[] {
-  if (input.type !== 'image') {
+  if (input.type !== 'image' || !('url' in input)) {
     return []
   }
   const match = /^data:([^;,]+);base64,(.*)$/.exec(input.url)
@@ -275,29 +456,6 @@ export function hunks(diff: string) {
   return result
 }
 
-function contentText(content: unknown[]) {
-  return content
-    .map((block) =>
-      isRecord(block) && typeof block.text === 'string'
-        ? block.text
-        : JSON.stringify(block)
-    )
-    .join('\n')
-}
-
 function record(value: unknown): Record<string, unknown> {
   return isRecord(value) ? value : { value }
-}
-
-export function taskStatus(status: Status): TaskStatus {
-  switch (status) {
-    case 'inProgress':
-      return 'running'
-    case 'completed':
-      return 'completed'
-    case 'failed':
-      return 'failed'
-    case 'declined':
-      return 'stopped'
-  }
 }

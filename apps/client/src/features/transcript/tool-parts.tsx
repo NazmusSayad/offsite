@@ -4,8 +4,12 @@ import { isPdfPath } from '@offsite/core/media'
 import { lazy, type ReactNode, Suspense, useState } from 'react'
 import { FileTypeIcon } from '@/components/file-icon'
 import { Markdown } from '@/components/markdown/markdown'
-import { commandSummary } from '@/features/transcript/command-summary'
 import {
+  commandLabel,
+  commandSummary,
+} from '@/features/transcript/command-summary'
+import {
+  Code,
   editStats,
   type FileChangeItem,
   readPath,
@@ -20,6 +24,7 @@ import { MessageCopyButton } from '@/features/transcript/user-message'
 import { compact } from '@/lib/format'
 import { mediaKind, mediaUrl } from '@/lib/media'
 import { showError, useStore } from '@/lib/store'
+import { ShellTool } from './shell-tool'
 
 const FileViewer = lazy(async () => ({
   default: (await import('@/components/file-viewer')).FileViewer,
@@ -30,7 +35,7 @@ export type ToolItem = Exclude<WorkItem, { kind: 'reasoning' }>
 export function toolTitle(item: ToolItem) {
   switch (item.kind) {
     case 'command':
-      return 'Shell'
+      return commandLabel(item).title
     case 'file_change':
       return 'Edit'
     case 'web_search':
@@ -49,7 +54,7 @@ export function ToolPart(props: {
 }) {
   const item = props.item
   const pending = props.live && item.status === 'running'
-  if (item.status === 'failed') {
+  if (item.status === 'failed' && item.kind !== 'command') {
     return (
       <ErrorCard
         title={toolTitle(item)}
@@ -60,13 +65,7 @@ export function ToolPart(props: {
   }
   switch (item.kind) {
     case 'command':
-      return (
-        <ShellTool
-          command={item.command}
-          output={item.output}
-          pending={pending}
-        />
-      )
+      return <ShellTool item={item} pending={pending} />
     case 'file_change':
       return <FileChanges items={[item]} cwd={props.cwd} live={props.live} />
     case 'web_search': {
@@ -82,7 +81,8 @@ export function ToolPart(props: {
       }
       return (
         <ToolRow
-          title="Webfetch"
+          title={item.query && item.query !== url ? 'Find on page' : 'Webfetch'}
+          args={item.query && item.query !== url ? [item.query] : []}
           subtitle={
             <a
               href={url}
@@ -147,29 +147,7 @@ export function ToolPart(props: {
             />
           )
         case 'other':
-          return (
-            <ToolRow
-              title={`Called ${item.name}`}
-              subtitle={subtitleOf(item, props.cwd)}
-              args={args(
-                input,
-                Object.keys(input).filter(
-                  (key) =>
-                    ![
-                      'description',
-                      'query',
-                      'url',
-                      'path',
-                      'pattern',
-                    ].includes(key)
-                )
-              ).slice(0, 3)}
-              pending={pending}
-              grouped
-              open={false}
-              onToggle={null}
-            />
-          )
+          return <OtherTool item={item} cwd={props.cwd} pending={pending} />
       }
     }
   }
@@ -212,42 +190,51 @@ export function ReadFile(props: { path: string; children: ReactNode }) {
   )
 }
 
-function ShellTool(props: {
-  command: string
-  output: string
+function OtherTool(props: {
+  item: Extract<ToolItem, { kind: 'tool' }>
+  cwd: string
   pending: boolean
 }) {
   const [open, setOpen] = useState(false)
+  const { name, input, output } = props.item
+  const path = readPath(input)
+  if ((name === 'view_image' || name === 'generate_image') && path) {
+    return (
+      <ToolRow
+        title={name === 'view_image' ? 'View image' : 'Generate image'}
+        subtitle={<ReadFile path={path}>{fileName(path)}</ReadFile>}
+        pending={props.pending}
+        grouped
+        open={false}
+        onToggle={null}
+      />
+    )
+  }
+  const hasInput = Object.keys(input).length > 0
   return (
     <ToolRow
-      title="Shell"
-      subtitle={open ? undefined : commandSummary(props.command)}
+      title={`Called ${name}`}
+      subtitle={
+        props.pending && output ? output : subtitleOf(props.item, props.cwd)
+      }
+      args={args(
+        input,
+        Object.keys(input).filter(
+          (key) =>
+            !['description', 'query', 'url', 'path', 'pattern'].includes(key)
+        )
+      ).slice(0, 3)}
       pending={props.pending}
       grouped
       open={open}
-      onToggle={() => setOpen(!open)}
-      rail={false}
+      onToggle={hasInput || output ? () => setOpen(!open) : null}
     >
-      <div
-        dir="ltr"
-        className="group/output border-border relative w-full overflow-hidden rounded-md border"
-      >
-        <div className="absolute top-1 right-1 opacity-0 transition-opacity group-hover/output:opacity-100 focus-within:opacity-100">
-          <MessageCopyButton text={props.command} />
+      {hasInput && <ToolDetails item={props.item} />}
+      {output && (
+        <div className="border-border mt-2 border-t pt-2">
+          <Code text={output} />
         </div>
-        <div className="max-h-60 [scrollbar-width:none] overflow-x-hidden overflow-y-auto">
-          <pre className="m-0 font-mono text-[13px] leading-5 tracking-[-0.04px] [overflow-wrap:anywhere] whitespace-pre-wrap select-text">
-            <code>
-              <span className="text-foreground block p-3">{props.command}</span>
-              {props.output !== '' && (
-                <span className="border-border bg-muted text-muted-foreground block border-t p-3">
-                  {props.output}
-                </span>
-              )}
-            </code>
-          </pre>
-        </div>
-      </div>
+      )}
     </ToolRow>
   )
 }

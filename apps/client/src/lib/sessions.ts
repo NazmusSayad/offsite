@@ -320,36 +320,6 @@ export async function loadEarlier() {
   }
 }
 
-export async function loadAgent(parent: string, agentId: string) {
-  const selection = getState().selection
-  if (selection === null || selection.sessionId === null) {
-    return
-  }
-  try {
-    const loaded = await call(selection.machine, 'sessions.agent', {
-      sessionId: selection.sessionId,
-      projectId: selection.projectId,
-      worktreeId: selection.worktreeId,
-      agentId,
-      parent,
-    })
-    if (getState().selection !== selection) {
-      return
-    }
-    const ids = new Set(loaded.map((item) => item.id))
-    const items = getState().items
-    update({
-      items: [
-        ...items.filter((item) => item.parent !== parent),
-        ...loaded,
-        ...items.filter((item) => item.parent === parent && !ids.has(item.id)),
-      ],
-    })
-  } catch (error) {
-    showError(error)
-  }
-}
-
 export async function editSession(
   machine: string,
   id: string,

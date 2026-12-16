@@ -1,9 +1,7 @@
 import { ArrowLeft01Icon, CommandLineIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import type { Item } from '@offsite/core/items'
-import type { RpcMethods } from '@offsite/core/protocol'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { call } from '@/api/connection'
 import { Markdown } from '@/components/markdown/markdown'
 import { Button } from '@/components/ui/button'
 import {
@@ -17,14 +15,15 @@ import {
   StopTaskDialog,
   type Stopping,
 } from '@/features/transcript/stop-task'
+import { TaskView } from '@/features/transcript/task-view'
 import { taskTitle, threadTasks } from '@/features/transcript/tasks'
-import { isTool, turnRows } from '@/features/transcript/timeline'
+import { conversationRows, isTool } from '@/features/transcript/timeline'
 import { ToolRow } from '@/features/transcript/tool-row'
 import { RowView } from '@/features/transcript/transcript'
 import { PanelCloseButton } from '@/features/workspace/panel-close-button'
-import { loadAgent } from '@/lib/sessions'
 import { activityOf, useStore } from '@/lib/store'
-import { cn, errorMessage } from '@/lib/utils'
+import { cn } from '@/lib/utils'
+import { watchAgent } from './agent-history'
 
 type Found = ReturnType<typeof threadTasks>
 
@@ -282,7 +281,7 @@ export function TasksPanel(props: {
           key={task.item.id}
           machine={props.machine}
           sessionId={props.sessionId}
-          command={task.item.command}
+          item={task.item}
           path={task.path}
           events={task.events}
           running={task.status === 'Running'}
@@ -294,112 +293,6 @@ export function TasksPanel(props: {
         stopping={stopping}
         onClose={() => setStopping(null)}
       />
-    </div>
-  )
-}
-
-function TaskView(props: {
-  machine: string
-  sessionId: string
-  command: string
-  path: string | null
-  events: string[]
-  running: boolean
-}) {
-  const [output, setOutput] = useState<
-    RpcMethods['tasks.output']['result'] | undefined
-  >(undefined)
-  const [error, setError] = useState<string | null>(null)
-  const scroller = useRef<HTMLDivElement>(null)
-  const pinned = useRef(true)
-
-  useEffect(() => {
-    const path = props.path
-    if (path === null) {
-      return
-    }
-    let current = true
-    async function load(file: string) {
-      try {
-        const result = await call(props.machine, 'tasks.output', {
-          sessionId: props.sessionId,
-          path: file,
-        })
-        if (!current) {
-          return
-        }
-        setOutput(result)
-        setError(null)
-      } catch (caught) {
-        if (current) {
-          setError(errorMessage(caught))
-        }
-      }
-    }
-    void load(path)
-    const timer = props.running
-      ? window.setInterval(() => void load(path), 2000)
-      : null
-    return () => {
-      current = false
-      if (timer !== null) {
-        window.clearInterval(timer)
-      }
-    }
-  }, [props.machine, props.sessionId, props.path, props.running])
-
-  useLayoutEffect(() => {
-    const element = scroller.current
-    if (element !== null && pinned.current) {
-      element.scrollTop = element.scrollHeight
-    }
-  }, [output, props.events])
-
-  const shown =
-    props.path === null ? props.events.join('\n') : (output?.text ?? '')
-
-  return (
-    <div
-      ref={scroller}
-      className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain p-3 wrap-anywhere"
-      onScroll={(event) => {
-        const element = event.currentTarget
-        pinned.current =
-          element.scrollHeight - element.scrollTop - element.clientHeight < 40
-      }}
-    >
-      {props.command !== '' && (
-        <p className="text-muted-foreground pb-2 font-mono text-xs [overflow-wrap:anywhere] whitespace-pre-wrap">
-          $ {props.command}
-        </p>
-      )}
-      {error !== null && <p className="text-destructive text-xs">{error}</p>}
-      {error === null && props.path !== null && output === undefined && (
-        <p className="text-muted-foreground text-xs">Loading…</p>
-      )}
-      {error === null && props.path !== null && output === null && (
-        <p className="text-muted-foreground text-xs">
-          The output file no longer exists.
-        </p>
-      )}
-      {output?.truncated === true && (
-        <p className="text-muted-foreground pb-2 text-xs">
-          Showing the end of the output.
-        </p>
-      )}
-      {props.path === null && props.events.length === 0 && (
-        <p className="text-muted-foreground text-xs">No events yet.</p>
-      )}
-      {output?.text === '' && (
-        <p className="text-muted-foreground text-xs">
-          {props.running ? 'No output yet.' : 'No output.'}
-        </p>
-      )}
-      {shown !== '' && (
-        <pre className="bg-secondary text-foreground rounded-lg p-3 font-mono text-xs leading-5 [overflow-wrap:anywhere] whitespace-pre-wrap select-text">
-          {shown}
-        </pre>
-      )}
     </div>
   )
 }
@@ -435,21 +328,23 @@ function AgentView(props: {
   const agentItems = props.items.filter((item) => item.parent === props.item.id)
   const missing = agentItems.length === 0
 
+  // A reconnect replaces the launch item and clears the loaded child rows.
+  // Subscribe to that object so an open, completed agent reloads too.
+  const launch = props.item
+  const needsHistory = launch.turnId !== undefined || missing
   useEffect(() => {
-    if (missing && props.agentId !== null) {
-      void loadAgent(props.item.id, props.agentId)
+    if (props.agentId !== null && needsHistory) {
+      return watchAgent(launch, props.agentId, props.running)
     }
-  }, [missing, props.item.id, props.agentId])
+  }, [launch, needsHistory, props.running, props.agentId])
 
   const first = agentItems.at(0)
   const prompt = first?.kind === 'user' ? first : null
-  const rows = turnRows(
-    {
-      prompt: null,
-      first: false,
-      items: prompt === null ? agentItems : agentItems.slice(1),
-    },
-    props.running ? { partial: '' } : null
+  const rows = conversationRows(
+    prompt === null ? agentItems : agentItems.slice(1),
+    props.running,
+    '',
+    false
   )
 
   return (
@@ -493,6 +388,7 @@ function AgentView(props: {
             )}
           >
             <RowView
+              agentView
               row={row}
               agents={props.found.agents}
               tasks={props.found.tasks}

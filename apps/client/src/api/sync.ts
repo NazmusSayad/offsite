@@ -69,6 +69,7 @@ import {
 } from './machines'
 import { setProjects, setWorktrees } from './projects'
 import { setSessions } from './session-list'
+import { mergeTranscriptItems } from './transcript-items'
 
 const log = logger.withTag('sync')
 
@@ -256,7 +257,7 @@ function reopenThread(machine: string) {
 
 function receive(machine: string, event: ServerEvent) {
   if (event.type === 'delta') {
-    queueDelta(machine, event.sessionId, event.text)
+    queueDelta(machine, event.sessionId, event.text, event.itemId)
     return
   }
   flushDelta()
@@ -440,14 +441,8 @@ function receive(machine: string, event: ServerEvent) {
       update({ context: event.context })
       return
     case 'items': {
-      const updates = new Map(event.items.map((item) => [item.id, item]))
       update({
-        items: [
-          ...state.items.map((item) => updates.get(item.id) ?? item),
-          ...event.items.filter(
-            (item) => !state.items.some((existing) => existing.id === item.id)
-          ),
-        ],
+        items: mergeTranscriptItems(state.items, event.items),
         partial: event.items.some(
           (item) => item.kind === 'assistant' && item.parent === null
         )

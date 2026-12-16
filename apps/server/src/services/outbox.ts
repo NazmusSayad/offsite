@@ -145,6 +145,18 @@ export class Handover {
     }
   }
 
+  confirmMessage(id: string | undefined) {
+    if (id === undefined) {
+      this.confirm(1)
+      return
+    }
+    const index = this.ids.indexOf(id)
+    if (index !== -1) {
+      this.ids.splice(index, 1)
+      removeFromOutbox(id)
+    }
+  }
+
   confirm(count: number) {
     for (const id of this.ids.splice(0, count)) {
       removeFromOutbox(id)

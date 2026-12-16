@@ -11,18 +11,16 @@ import {
   ReasoningPart,
   type ToolItem,
   ToolPart,
-  toolTitle,
 } from '@/features/transcript/tool-parts'
 import { Disclosure, Shimmer, ToolRow } from '@/features/transcript/tool-row'
 import { cn } from '@/lib/utils'
+import { activeWork, activitySummary } from './activity-summary'
 
 type Item =
   | { kind: 'thinking'; key: string; text: string; last: boolean }
   | { kind: 'tool'; key: string; item: ToolItem }
   | { kind: 'reads'; key: string; items: Extract<ToolItem, { kind: 'tool' }>[] }
   | { kind: 'files'; key: string; items: FileChangeItem[] }
-
-const list = new Intl.ListFormat('en', { style: 'long', type: 'conjunction' })
 
 export function ContextGroup(props: {
   entries: WorkItem[]
@@ -31,33 +29,22 @@ export function ContextGroup(props: {
   open: boolean
   onToggle: () => void
 }) {
-  const tools = props.entries.flatMap((entry) =>
-    entry.kind === 'reasoning' ? [] : [entry]
-  )
-  const thoughts = props.entries.length - tools.length
-  const names = list.format([...new Set(tools.map(toolTitle))])
-  const title = names !== '' ? names : thoughts === 1 ? 'Thought' : 'Thoughts'
-  const count = tools.length > 0 ? tools.length : thoughts
+  const title = activitySummary(props.entries, props.live)
+  const pending = props.live && activeWork(props.entries) !== undefined
   return (
     <div className="flex w-full min-w-0 flex-col">
       <button
         type="button"
         aria-expanded={props.open}
-        aria-label={`Used ${count} ${title}`}
+        aria-label={title}
         onClick={props.onToggle}
         className={cn(
           'group/tool focus-visible:ring-ring/70 flex h-7 w-full cursor-pointer items-center rounded-md text-left text-xs select-none focus-visible:ring-2 focus-visible:outline-none',
           props.open && 'bg-background sticky top-0 z-20 box-content pb-2'
         )}
       >
-        <span className="flex max-w-[calc(100%-24px)] min-w-0 items-center gap-1">
-          <span className="text-muted-foreground shrink-0">Used</span>
-          <span className="text-muted-foreground shrink-0 tabular-nums">
-            {count}
-          </span>
-          <span className="text-muted-foreground min-w-0 truncate">
-            {title}
-          </span>
+        <span className="text-muted-foreground min-w-0 truncate tabular-nums">
+          <Shimmer text={title} active={pending} />
         </span>
         <Disclosure open={props.open} />
       </button>

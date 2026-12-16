@@ -25,6 +25,7 @@ export function ToolDetails(props: { item: Item }) {
     case 'file_change':
       return (
         <div className="flex flex-col gap-2">
+          {item.output && <Code text={item.output} />}
           {item.diffs.map((diff, index) => (
             <Diff key={index} before={diff.before} after={diff.after} />
           ))}

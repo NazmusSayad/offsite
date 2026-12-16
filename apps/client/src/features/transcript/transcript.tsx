@@ -36,6 +36,7 @@ import { SessionMessage } from '@/features/transcript/session-message'
 import { threadTasks } from '@/features/transcript/tasks'
 import {
   isTool,
+  listKey,
   liveRows,
   mainRows,
   type Row,
@@ -333,10 +334,6 @@ function TranscriptView(props: { onOpenTask: (id: string) => void }) {
   )
 }
 
-function listKey(row: Row) {
-  return row.kind === 'assistant' ? row.slot : row.key
-}
-
 function itemType(row: Row) {
   if (row.kind !== 'assistant' && row.kind !== 'user') {
     return row.kind
@@ -358,6 +355,7 @@ function RowContent(props: {
   compacting: boolean
   sending: boolean
   fork: boolean
+  agentView?: boolean
   expanded: boolean
   onToggle: (key: string) => void
   onOpenTask: (id: string) => void
@@ -373,7 +371,7 @@ function RowContent(props: {
           first={row.first}
           running={props.running}
           rewind={props.rewind}
-          bookmark
+          bookmark={!props.agentView}
         />
       )
     case 'working':
@@ -429,7 +427,9 @@ function RowContent(props: {
             <div className="mt-1.5 flex items-center gap-2 text-xs tabular-nums opacity-0 transition-opacity duration-200 select-none group-hover/assistant:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100">
               <div className="flex items-center gap-0.5">
                 <MessageCopyButton text={row.text} />
-                <MessageBookmarkButton itemId={row.key} disabled={false} />
+                {!props.agentView && (
+                  <MessageBookmarkButton itemId={row.key} disabled={false} />
+                )}
                 {props.fork && <ForkButton uuid={row.message} />}
               </div>
               {row.time !== null && (

@@ -10,6 +10,7 @@ import {
   getState,
   type Machine,
   type MachineSession,
+  type PendingPrompt,
   type Selection,
   setMachine,
   type State,
@@ -17,18 +18,43 @@ import {
 } from './store'
 
 const PREFIX = 'outbox:'
-const none: OutboxPrompt[] = []
+const none: PendingPrompt[] = []
 const startedChats = new Map<string, string>()
 
 export function receiveOutbox(machine: string, outbox: OutboxPrompt[]) {
-  setMachine(machine, { outbox })
-  const local = getState().outbox
+  const state = getState()
+  const local = state.outbox
+  const savedIds = new Set(outbox.map((item) => item.id))
   const left = local.filter(
-    (item) => !outbox.some((saved) => saved.id === item.id)
+    (item) => item.machine !== machine || !savedIds.has(item.id)
   )
-  if (left.length !== local.length) {
-    update({ outbox: left })
-  }
+  // Replace the local copy and the machine snapshot in one notification.
+  // Publishing them separately briefly gives the virtual list duplicate keys.
+  update({
+    outbox: left.length === local.length ? local : left,
+    machines: state.machines.map((entry) => {
+      if (entry.id !== machine) {
+        return entry
+      }
+      const previous = new Map(
+        [
+          ...entry.outbox,
+          ...local.filter((item) => item.machine === machine),
+        ].map((item) => [item.id, item])
+      )
+      return {
+        ...entry,
+        outbox: outbox.map((item) => {
+          const afterItemId = previous.get(item.id)?.afterItemId
+          return afterItemId &&
+            item.status !== 'queued' &&
+            item.status !== 'failed'
+            ? { ...item, afterItemId }
+            : item
+        }),
+      }
+    }),
+  })
   const received = local.find(
     (item) =>
       item.machine === machine &&
@@ -111,11 +137,20 @@ export function addToOutbox(
 ) {
   const state = getState()
   const id = randomId()
+  const afterItemId =
+    state.settings.provider === 'codex' &&
+    selection.sessionId !== null &&
+    selection === state.selection &&
+    state.loaded &&
+    delivery === 'steer'
+      ? state.items.filter((item) => item.parent === null).at(-1)?.id
+      : undefined
   update({
     outbox: [
       ...state.outbox,
       {
         id,
+        afterItemId,
         machine: selection.machine,
         projectId: selection.projectId,
         worktreeId: selection.worktreeId,
@@ -149,7 +184,7 @@ export function savedOutbox(state: State) {
   )
 }
 
-export function selectedPrompts(state: State): OutboxPrompt[] {
+export function selectedPrompts(state: State): PendingPrompt[] {
   const selection = state.selection
   if (selection === null) {
     return []

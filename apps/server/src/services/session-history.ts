@@ -20,7 +20,7 @@ export function agentHistory(request: RpcMethods['sessions.agent']['params']) {
     case 'claude':
       return agentMessages(request)
     case 'codex':
-      return codexAgent(request.agentId, request.parent)
+      return codexAgent(request.sessionId, request.agentId, request.parent)
     case 'opencode':
       return openCodeAgent(request.agentId, request.parent)
   }

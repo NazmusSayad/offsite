@@ -34,27 +34,47 @@ export type TodoStep = {
 }
 
 export type BackgroundTask = {
+  terminated?: boolean
   taskId: string | null
   outputPath: string | null
   events: string[]
 }
 
+export type CommandAction =
+  | { type: 'read'; name: string; path: string }
+  | { type: 'listFiles'; path: string | null }
+  | { type: 'search'; query: string | null; path: string | null }
+  | { type: 'unknown' }
+
 export type Item = {
+  turnId?: string
+  startedAtMs?: number
   id: string
   parent: string | null
   time: number | null
 } & (
   | {
       kind: 'user'
+      clientId?: string
       text: string
       images: ItemImage[]
       format: 'text' | 'command' | 'output'
     }
-  | { kind: 'assistant'; text: string; message: string }
+  | {
+      kind: 'assistant'
+      text: string
+      message: string
+      streaming?: boolean
+      phase?: 'commentary' | 'partial_answer' | 'final_answer'
+      async?: boolean
+    }
   | { kind: 'reasoning'; text: string }
   | {
       kind: 'command'
       command: string
+      actions?: CommandAction[]
+      exitCode?: number | null
+      durationMs?: number | null
       description: string
       output: string
       status: ItemStatus
@@ -93,6 +113,7 @@ export type Item = {
     }
   | {
       kind: 'subagent'
+      activityOnly?: boolean
       agent: string
       description: string
       agentId: string | null
@@ -102,6 +123,7 @@ export type Item = {
     }
   | {
       kind: 'agent_message'
+      action?: string
       target: string | null
       summary: string
       status: ItemStatus
