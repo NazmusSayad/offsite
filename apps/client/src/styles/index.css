@@ -546,6 +546,27 @@
 .chat-markdown li.task-list-item input[type='checkbox'] {
   margin: 0 0.35em 0.15em calc(-1 * var(--list-gutter, 1.25rem));
   vertical-align: middle;
+  appearance: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  border: 1.5px solid var(--muted-foreground);
+  border-radius: 0.2rem;
+}
+
+.chat-markdown li.task-list-item input[type='checkbox']:checked {
+  border-color: var(--foreground);
+  background-color: var(--foreground);
+  mask:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+      center / 100% no-repeat,
+    linear-gradient(black 0 0);
+  mask-composite: exclude;
+}
+
+.chat-markdown li.task-list-item input:checked + [data-task-text] {
+  color: var(--muted-foreground);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--foreground) 35%, transparent);
 }
 
 .chat-markdown img {
