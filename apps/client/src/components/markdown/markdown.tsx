@@ -28,6 +28,7 @@ import {
 import { CodeBlock } from '@/components/markdown/markdown-code'
 import {
   rehypeStandaloneImages,
+  rehypeTaskText,
   remarkUnclosedHtml,
 } from '@/components/markdown/markdown-html'
 import {
@@ -316,8 +317,13 @@ function MarkdownView(props: {
           ]}
           rehypePlugins={
             props.rawHtml === false
-              ? [rehypeStandaloneImages]
-              : [rehypeRaw, [rehypeSanitize, schema], rehypeStandaloneImages]
+              ? [rehypeStandaloneImages, rehypeTaskText]
+              : [
+                  rehypeRaw,
+                  [rehypeSanitize, schema],
+                  rehypeStandaloneImages,
+                  rehypeTaskText,
+                ]
           }
           components={{ ...components, ...props.components }}
           urlTransform={(url) =>

@@ -109,3 +109,65 @@ function soleEmbed(node: HtmlNode): HtmlNode | null {
   }
   return null
 }
+
+const blockTags = new Set([
+  'blockquote',
+  'details',
+  'div',
+  'dl',
+  'figure',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'hr',
+  'ol',
+  'p',
+  'pre',
+  'section',
+  'table',
+  'ul',
+])
+
+export function rehypeTaskText() {
+  return (tree: HtmlNode) => {
+    function visit(node: HtmlNode) {
+      node.children?.forEach(visit)
+      const className = node.properties?.className
+      if (
+        node.tagName !== 'li' ||
+        !Array.isArray(className) ||
+        !className.includes('task-list-item')
+      ) {
+        return
+      }
+      const first = node.children?.find((child) => child.type === 'element')
+      const holder = first?.tagName === 'p' ? first : node
+      const children = holder.children ?? []
+      const box = children.findIndex((child) => child.type === 'element')
+      if (children[box]?.tagName !== 'input') {
+        return
+      }
+      const block = children.findIndex(
+        (child, index) =>
+          index > box &&
+          child.tagName !== undefined &&
+          blockTags.has(child.tagName)
+      )
+      const end = block === -1 ? children.length : block
+      holder.children = [
+        ...children.slice(0, box + 1),
+        {
+          type: 'element',
+          tagName: 'span',
+          properties: { dataTaskText: true },
+          children: children.slice(box + 1, end),
+        },
+        ...children.slice(end),
+      ]
+    }
+    visit(tree)
+  }
+}
