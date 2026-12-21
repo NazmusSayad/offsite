@@ -90,11 +90,6 @@ export function useSelectedAccount() {
   return { machine, account }
 }
 
-export function useSelectedUsage() {
-  const selected = useSelectedAccount()
-  return useUsage(selected.machine, selected.account)
-}
-
 export function receiveUsage(
   machine: Machine,
   accountId: string,
