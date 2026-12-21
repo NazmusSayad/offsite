@@ -11,8 +11,8 @@ import { Button } from '@/components/ui/button'
 import { timeLeft } from '@/lib/format'
 import { selectedPrompts, savedOutbox } from '@/lib/outbox'
 import { steer, unqueue } from '@/lib/sessions'
-import { selectedRunning, useStore } from '@/lib/store'
-import { usageRows, useSelectedUsage } from '@/lib/usage'
+import { selectedActivity, useStore } from '@/lib/store'
+import { usageRows, useUsage } from '@/lib/usage'
 
 export function QueuedMessages() {
   const saved = useStore(savedOutbox)
@@ -67,13 +67,28 @@ export function QueuedMessages() {
 }
 
 export function UsageResetBanner() {
-  const running = useStore(selectedRunning)
-  const usage = useSelectedUsage()
-  const limit = running
-    ? usageRows(usage)
-        .flatMap((row) => (row.limit === null ? [] : [row.limit]))
-        .find((item) => item.rejected)
-    : undefined
+  const activity = useStore(selectedActivity)
+  const machine = useStore((state) =>
+    state.machines.find((item) => item.id === state.selection?.machine)
+  )
+  const usage = useUsage(
+    machine?.id ?? null,
+    [
+      ...(machine?.claudeAccounts ?? []),
+      ...(machine?.codexAccounts ?? []),
+    ].find((item) => item.id === activity?.settings.accountId)
+  )
+  const limit =
+    activity?.running === true
+      ? usageRows(usage)
+          .filter(
+            (row) =>
+              row.key !== 'fable' ||
+              activity.settings.model?.includes('fable') === true
+          )
+          .flatMap((row) => (row.limit === null ? [] : [row.limit]))
+          .find((item) => item.rejected)
+      : undefined
   const [now, setNow] = useState(Date.now())
 
   useEffect(() => {
