@@ -3,6 +3,7 @@ import {
   CopyIcon,
   Download01Icon,
   FileLinkIcon,
+  FullScreenIcon,
   Image01Icon,
   Link01Icon,
   SourceCodeIcon,
@@ -33,12 +34,13 @@ import { showError } from '@/lib/store'
 
 export type MediaSubject = {
   src: string
-  kind: 'image' | 'video' | 'audio' | 'html' | 'pdf'
+  kind: 'image' | 'video' | 'audio' | 'html' | 'pdf' | 'markdown'
   address: string | null
   local: boolean
 }
 
 export type DiagramSubject = {
+  kind: 'mermaid' | 'svg'
   code: string
   diagram: RefObject<HTMLButtonElement | null>
 }
@@ -130,6 +132,83 @@ export function DiagramViewerActions(props: { subject: DiagramSubject }) {
         </DropdownMenuContent>
       </DropdownMenu>
     </span>
+  )
+}
+
+export function DiagramToolbar(props: {
+  subject: DiagramSubject
+  onShowCode: () => void
+  onFullscreen: () => void
+}) {
+  const clipboard = useCopy()
+  const copyLabel = clipboard.copied ? 'Copied' : 'Copy'
+  return (
+    <div className="bg-popover absolute top-1.5 right-1.5 flex items-center gap-0.5 rounded-lg border p-0.5 opacity-0 shadow-sm transition-opacity duration-200 select-none group-hover/drawing:opacity-100 focus-within:opacity-100 has-aria-expanded:opacity-100 pointer-coarse:hidden">
+      <Tooltip label="Show code">
+        <Button
+          type="button"
+          variant="ghost-muted"
+          size="icon-micro"
+          aria-label="Show code"
+          onClick={props.onShowCode}
+        >
+          <HugeiconsIcon icon={SourceCodeIcon} className="size-4" />
+        </Button>
+      </Tooltip>
+      <Tooltip label="Fullscreen">
+        <Button
+          type="button"
+          variant="ghost-muted"
+          size="icon-micro"
+          aria-label="Fullscreen"
+          onClick={props.onFullscreen}
+        >
+          <HugeiconsIcon icon={FullScreenIcon} className="size-4" />
+        </Button>
+      </Tooltip>
+      <DropdownMenu>
+        <Tooltip label="Download">
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost-muted"
+              size="icon-micro"
+              aria-label="Download"
+            >
+              <HugeiconsIcon icon={Download01Icon} className="size-4" />
+            </Button>
+          </DropdownMenuTrigger>
+        </Tooltip>
+        <DropdownMenuContent align="end" className="w-auto">
+          <DiagramDownloadItems context={false} subject={props.subject} />
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <DropdownMenu>
+        <Tooltip label={copyLabel}>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost-muted"
+              size="icon-micro"
+              aria-label={copyLabel}
+            >
+              <HugeiconsIcon
+                icon={clipboard.copied ? CheckIcon : CopyIcon}
+                className="size-4"
+              />
+            </Button>
+          </DropdownMenuTrigger>
+        </Tooltip>
+        <DropdownMenuContent align="end" className="w-auto">
+          <DiagramCopyItems
+            context={false}
+            subject={props.subject}
+            onCopy={clipboard.copy}
+            onCopyImage={clipboard.copyImage}
+          />
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
   )
 }
 
@@ -250,15 +329,24 @@ function DiagramCopyItems(props: {
   onCopy: (text: string) => Promise<void>
   onCopyImage: (image: Promise<Blob>) => Promise<void>
 }) {
-  const diagram = props.subject.diagram
+  const subject = props.subject
+  const diagram = subject.diagram
   const Item = props.context ? ContextMenuItem : DropdownMenuItem
   return (
     <>
-      <Item onSelect={() => void props.onCopy(props.subject.code)}>
-        <HugeiconsIcon icon={CopyIcon} />
-        Copy as Code
-      </Item>
-      <Item onSelect={() => withSvg(diagram, (svg) => void props.onCopy(svg))}>
+      {subject.kind === 'mermaid' && (
+        <Item onSelect={() => void props.onCopy(subject.code)}>
+          <HugeiconsIcon icon={CopyIcon} />
+          Copy as Code
+        </Item>
+      )}
+      <Item
+        onSelect={() =>
+          subject.kind === 'svg'
+            ? void props.onCopy(subject.code)
+            : withSvg(diagram, (svg) => void props.onCopy(svg))
+        }
+      >
         <HugeiconsIcon icon={CopyIcon} />
         Copy as SVG
       </Item>
@@ -278,31 +366,40 @@ function DiagramDownloadItems(props: {
   context: boolean
   subject: DiagramSubject
 }) {
-  const diagram = props.subject.diagram
+  const subject = props.subject
+  const diagram = subject.diagram
+  const name = subject.kind === 'svg' ? 'image' : 'mermaid-diagram'
   const Item = props.context ? ContextMenuItem : DropdownMenuItem
   return (
     <>
-      <Item
-        onSelect={() =>
-          saveBlob(
-            new Blob([props.subject.code], {
-              type: 'text/plain;charset=utf-8',
-            }),
-            'mermaid-diagram.mmd'
-          )
-        }
-      >
-        <HugeiconsIcon icon={Download01Icon} />
-        Download as Code
-      </Item>
-      <Item
-        onSelect={() =>
-          withSvg(diagram, (svg) =>
+      {subject.kind === 'mermaid' && (
+        <Item
+          onSelect={() =>
             saveBlob(
-              new Blob([svg], { type: 'image/svg+xml' }),
-              'mermaid-diagram.svg'
+              new Blob([subject.code], {
+                type: 'text/plain;charset=utf-8',
+              }),
+              'mermaid-diagram.mmd'
             )
-          )
+          }
+        >
+          <HugeiconsIcon icon={Download01Icon} />
+          Download as Code
+        </Item>
+      )}
+      <Item
+        onSelect={() =>
+          subject.kind === 'svg'
+            ? saveBlob(
+                new Blob([subject.code], { type: 'image/svg+xml' }),
+                `${name}.svg`
+              )
+            : withSvg(diagram, (svg) =>
+                saveBlob(
+                  new Blob([svg], { type: 'image/svg+xml' }),
+                  `${name}.svg`
+                )
+              )
         }
       >
         <HugeiconsIcon icon={Download01Icon} />
@@ -312,7 +409,7 @@ function DiagramDownloadItems(props: {
         <Item
           key={format.type}
           onSelect={() =>
-            void downloadDiagram(diagram, format).catch(showError)
+            void downloadDiagram(diagram, name, format).catch(showError)
           }
         >
           <HugeiconsIcon icon={Download01Icon} />
@@ -336,11 +433,12 @@ function withSvg(
 
 async function downloadDiagram(
   diagram: RefObject<HTMLButtonElement | null>,
+  name: string,
   format: (typeof imageFormats)[number]
 ) {
   saveBlob(
     await diagramImage(diagram.current, format.type),
-    `mermaid-diagram.${format.extension}`
+    `${name}.${format.extension}`
   )
 }
 
