@@ -1,9 +1,9 @@
 ---
 name: chat
-description: Visualize images, videos, audio, live HTML pages and Mermaid diagrams in the chat. Use when a reply includes a screenshot, image, video, audio file, HTML page or Mermaid diagram.
+description: Visualize images, videos, audio, live HTML pages, Markdown files, SVG images and Mermaid diagrams in the chat. Use when a reply includes a screenshot, image, video, audio file, HTML page, Markdown file, SVG image or Mermaid diagram.
 ---
 
-## Images, videos, audio and HTML
+## Images, videos, audio, HTML and Markdown
 
 Offsite renders a Markdown image inline when its path points to an existing file:
 
@@ -19,6 +19,7 @@ Offsite renders a Markdown image inline when its path points to an existing file
 - Wrap a path that contains spaces in angle brackets: `![Alt text](</absolute/path with spaces/file.png>)`.
 - Supported formats: PNG, JPEG, GIF, WebP and SVG images; MP4, WebM and MOV videos; MP3, WAV, OGG, M4A, AAC and FLAC audio; PDF documents. Videos and audio use the same syntax and render as players, and PDFs render as scrollable documents.
 - HTML files use the same syntax and render as live, interactive pages: `![Page title](./page.html)`.
+- Markdown files (`.md`, `.markdown`) use the same syntax and render as formatted documents: `![Report](./report.md)`.
 
 ## Guidelines
 
@@ -28,7 +29,9 @@ Offsite renders a Markdown image inline when its path points to an existing file
   - For a before and after, put both side by side in one image, zoomed in on the area that is the focus.
   - When it combines several versions, such as before and after or variants, write a label on the image above each version that names exactly what it shows, like "Before", "After" or the variant's name.
 - **HTML**: Put the page's CSS and JavaScript inside the file, because relative files next to it do not load.
+- **Markdown**: Inside the Markdown file, start each image path with `./` to load it from the file's own folder. A Markdown file embedded in another Markdown file does not render.
 - **Mermaid**: Offsite renders a fenced code block with the `mermaid` language as a diagram.
+- **SVG**: Offsite renders a fenced code block with the `svg` language as an image when it holds a single `<svg>` element. It removes scripts, links, external images and `<style>` tags, so set colors and fonts as attributes on each shape, like `fill="#22c55e"`.
 
 ## Common mistakes
 

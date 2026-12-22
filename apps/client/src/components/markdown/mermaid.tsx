@@ -1,19 +1,6 @@
 import DOMPurify from 'dompurify'
 import type { DiagramType } from 'pele/lazy'
-import {
-  lazy,
-  type ReactNode,
-  type RefObject,
-  Suspense,
-  use,
-  useCallback,
-  useLayoutEffect,
-  useState,
-} from 'react'
-
-const FileViewer = lazy(async () => ({
-  default: (await import('@/components/file-viewer')).FileViewer,
-}))
+import { Suspense, use, useCallback, useLayoutEffect } from 'react'
 
 type Pele = typeof import('pele/lazy')
 
@@ -89,6 +76,11 @@ export function diagramSvg(root: Element | null) {
     if (value !== '') {
       copy.style.setProperty(name, value)
     }
+  }
+  if (!copy.hasAttribute('width') || !copy.hasAttribute('height')) {
+    const box = svg.getBoundingClientRect()
+    copy.setAttribute('width', String(box.width))
+    copy.setAttribute('height', String(box.height))
   }
   copy.style.maxWidth = 'none'
   copy.style.backgroundColor = getComputedStyle(document.body).backgroundColor
@@ -170,39 +162,4 @@ function PeleDiagram(props: { code: string; onError: (code: string) => void }) {
   )
 
   return <span ref={mountDiagram} className="flex w-full justify-center" />
-}
-
-export function MermaidDiagram(props: {
-  ref: RefObject<HTMLButtonElement | null>
-  code: string
-  actions: ReactNode
-  onError: (code: string) => void
-}) {
-  const [open, setOpen] = useState(false)
-  return (
-    <>
-      <button
-        ref={props.ref}
-        type="button"
-        aria-label="View diagram"
-        className="chat-markdown-mermaid focus-visible:ring-ring block w-full cursor-zoom-in overflow-x-auto rounded-lg outline-none focus-visible:ring-2"
-        onClick={() => setOpen(true)}
-      >
-        <Diagram code={props.code} onError={props.onError} />
-      </button>
-      {open && (
-        <Suspense>
-          <FileViewer
-            name="Mermaid diagram"
-            load={async () => ({
-              kind: 'image',
-              src: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(diagramSvg(props.ref.current))}`,
-            })}
-            actions={props.actions}
-            onClose={() => setOpen(false)}
-          />
-        </Suspense>
-      )}
-    </>
-  )
 }

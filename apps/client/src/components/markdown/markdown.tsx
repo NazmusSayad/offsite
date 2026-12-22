@@ -1,5 +1,6 @@
 import { GlobeIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
+import { isMarkdownPath } from '@offsite/core/media'
 import {
   type ComponentProps,
   createContext,
@@ -166,9 +167,19 @@ const components: Components = {
     // Drops the image margin at the message edges so it adds no extra space there
     const first = node?.children.at(0)
     const last = node?.children.at(-1)
+    const Paragraph = node?.children.some(
+      (child) =>
+        child.type === 'element' &&
+        child.tagName === 'img' &&
+        typeof child.properties.src === 'string' &&
+        isMarkdownPath(child.properties.src)
+    )
+      ? 'div'
+      : 'p'
     return (
-      <p
+      <Paragraph
         className={cn(
+          Paragraph === 'div' && 'my-[0.65rem]',
           first?.type === 'element' &&
             first.tagName === 'img' &&
             'first:[&>:first-child]:mt-0',
@@ -178,7 +189,7 @@ const components: Components = {
         )}
       >
         {children}
-      </p>
+      </Paragraph>
     )
   },
   img({ node, src, alt, width, height }) {

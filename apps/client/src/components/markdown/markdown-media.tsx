@@ -1,4 +1,4 @@
-import { isHtmlPath, isPdfPath } from '@offsite/core/media'
+import { isHtmlPath, isMarkdownPath, isPdfPath } from '@offsite/core/media'
 import {
   createContext,
   type CSSProperties,
@@ -9,6 +9,7 @@ import {
 import { MediaAudio } from '@/components/markdown/media-audio'
 import { MediaHtml } from '@/components/markdown/media-html'
 import { MediaImage, MediaSizedImage } from '@/components/markdown/media-image'
+import { MediaMarkdown } from '@/components/markdown/media-markdown'
 import { MediaPdf } from '@/components/markdown/media-pdf'
 import { MediaVideo } from '@/components/markdown/media-video'
 import {
@@ -28,27 +29,35 @@ export const MediaMessage = createContext<{
   id: string | null
   reply: boolean
 }>({ id: null, reply: false })
+export const MarkdownFile = createContext<string | null>(null)
 
 export function LocalMedia(props: { path: string; alt: string; raw: string }) {
   const selection = useStore((state) => state.selection)
   const message = useContext(MediaMessage)
   const id = message.id
+  const file = useContext(MarkdownFile)
+  const path =
+    file === null || /^(\/|[a-z]:\/)/i.test(props.path)
+      ? props.path
+      : `${file.slice(0, file.lastIndexOf('/') + 1)}${props.path.replace(/^\.\//, '')}`
   const kind =
-    message.reply && isHtmlPath(props.path)
+    message.reply && isHtmlPath(path)
       ? 'html'
-      : isPdfPath(props.path)
+      : isPdfPath(path)
         ? 'pdf'
-        : (mediaKind(props.path) ?? 'image')
+        : isMarkdownPath(path)
+          ? 'markdown'
+          : (mediaKind(path) ?? 'image')
   const [media, setMedia] = useState<
     { path: string; link: MediaLink } | { path: string; error: string } | null
   >(() => {
     const cached =
       selection === null || id === null
         ? null
-        : cachedMediaLink(selection, id, props.path)
-    return cached === null ? null : { path: props.path, link: cached }
+        : cachedMediaLink(selection, id, path)
+    return cached === null ? null : { path, link: cached }
   })
-  const loaded = media !== null && media.path === props.path ? media : null
+  const loaded = media !== null && media.path === path ? media : null
   const link = loaded !== null && 'link' in loaded ? loaded.link : null
   const folderLink =
     selection !== null && link?.folder === mediaFolder(selection) ? link : null
@@ -70,23 +79,23 @@ export function LocalMedia(props: { path: string; alt: string; raw: string }) {
         }
       }
     }
-    void load(selection, props.path)
+    void load(selection, path)
     return () => {
       current = false
     }
-  }, [selection, props.path, folderLink])
+  }, [selection, path, folderLink])
 
   useEffect(() => {
     if (selection !== null && id !== null && folderLink !== null) {
-      cacheMediaLink(selection, id, props.path, folderLink)
+      cacheMediaLink(selection, id, path, folderLink)
     }
-  }, [selection, id, props.path, folderLink])
+  }, [selection, id, path, folderLink])
 
   const shown = {
     src: link?.src ?? null,
     error: loaded !== null && 'error' in loaded ? loaded.error : null,
     alt: props.alt,
-    name: props.path,
+    name: path,
     raw: props.raw,
   }
   switch (kind) {
@@ -94,26 +103,27 @@ export function LocalMedia(props: { path: string; alt: string; raw: string }) {
       return <MediaHtml {...shown} />
     case 'pdf':
       return <MediaPdf {...shown} />
+    case 'markdown':
+      return (
+        <MediaMarkdown
+          {...shown}
+          error={
+            file === null
+              ? shown.error
+              : 'Markdown files inside Markdown files are not shown'
+          }
+        />
+      )
     case 'image':
       return (
-        <MediaImage
-          {...shown}
-          size={link?.size ?? null}
-          address={props.path}
-          local
-        />
+        <MediaImage {...shown} size={link?.size ?? null} address={path} local />
       )
     case 'video':
       return (
-        <MediaVideo
-          {...shown}
-          size={link?.size ?? null}
-          address={props.path}
-          local
-        />
+        <MediaVideo {...shown} size={link?.size ?? null} address={path} local />
       )
     case 'audio':
-      return <MediaAudio {...shown} address={props.path} local />
+      return <MediaAudio {...shown} address={path} local />
   }
 }
 

@@ -17,7 +17,12 @@ import {
 import { lstat, open, readdir, realpath, stat } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import path from 'node:path'
-import { isHtmlPath, isPdfPath, mediaTypes } from '@offsite/core/media'
+import {
+  isHtmlPath,
+  isMarkdownPath,
+  isPdfPath,
+  mediaTypes,
+} from '@offsite/core/media'
 import type { FilePreview } from '@offsite/core/projects'
 import sharp from 'sharp'
 import { isPaired } from '../storage/auth.ts'
@@ -214,9 +219,13 @@ export async function linkProjectMedia(
     ? 'text/html; charset=utf-8'
     : isPdfPath(full)
       ? 'application/pdf'
-      : mediaTypes.get(path.extname(full).toLowerCase())
+      : isMarkdownPath(full)
+        ? 'text/markdown; charset=utf-8'
+        : mediaTypes.get(path.extname(full).toLowerCase())
   if (mediaType === undefined) {
-    throw new Error(`${file} is not an image, video, audio, PDF or HTML file`)
+    throw new Error(
+      `${file} is not an image, video, audio, PDF, HTML or Markdown file`
+    )
   }
   return {
     token: addLink(full, mediaType, device),

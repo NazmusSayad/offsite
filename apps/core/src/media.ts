@@ -25,3 +25,7 @@ export function isHtmlPath(file: string) {
 export function isPdfPath(file: string) {
   return /\.pdf$/i.test(file)
 }
+
+export function isMarkdownPath(file: string) {
+  return /\.(md|markdown)$/i.test(file)
+}
