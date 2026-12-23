@@ -20,6 +20,17 @@ export function useCopy() {
   return {
     copied,
     copy: (text: string) => write(() => navigator.clipboard.writeText(text)),
+    copyHtml: (text: string, html: () => Promise<string>) =>
+      write(() =>
+        navigator.clipboard.write([
+          new ClipboardItem({
+            'text/plain': new Blob([text], { type: 'text/plain' }),
+            'text/html': html().then(
+              (value) => new Blob([value], { type: 'text/html' })
+            ),
+          }),
+        ])
+      ),
     copyImage: (image: Promise<Blob>) =>
       write(() =>
         navigator.clipboard.write([new ClipboardItem({ 'image/png': image })])

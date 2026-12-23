@@ -5,6 +5,7 @@ import {
   XIcon,
 } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
+import type { ItemImage } from '@offsite/core/items'
 import { useEffect, useRef, useState } from 'react'
 import { call } from '@/api/connection'
 import { FilePreview } from '@/components/file-preview'
@@ -12,8 +13,11 @@ import { Markdown } from '@/components/markdown/markdown'
 import { Button } from '@/components/ui/button'
 import { Tooltip } from '@/components/ui/tooltip'
 import { ViewableImage } from '@/components/viewable-image'
+import { restoredDraft } from '@/features/composer/attached-images'
+import { promptHtml } from '@/features/composer/copy'
 import { stageText } from '@/features/composer/worktree-bar'
 import { MessageBookmarkButton } from '@/features/transcript/bookmarks'
+import { messageImages } from '@/features/transcript/message-images'
 import { RewindMenu } from '@/features/transcript/rewind-menu'
 import { ShowMorePill } from '@/features/transcript/show-more-pill'
 import type { UserItem } from '@/features/transcript/timeline'
@@ -279,7 +283,14 @@ export function UserMessage(props: {
                   disabled={outboxPromptId !== null}
                 />
               )}
-              <MessageCopyButton text={prompt} />
+              <MessageCopyButton
+                text={prompt}
+                html={
+                  item.images.length === 0
+                    ? undefined
+                    : () => messageHtml(item.id, prompt, item.images)
+                }
+              />
             </div>
           )}
         </div>
@@ -302,7 +313,18 @@ function WorktreeStageLabel() {
   )
 }
 
-export function MessageCopyButton(props: { text: string }) {
+async function messageHtml(itemId: string, text: string, images: ItemImage[]) {
+  const restored = restoredDraft({
+    text,
+    images: await messageImages(itemId, images),
+  })
+  return promptHtml(text, { ...restored, files: [] })
+}
+
+export function MessageCopyButton(props: {
+  text: string
+  html?: () => Promise<string>
+}) {
   const clipboard = useCopy()
   return (
     <Tooltip label="Copy message">
@@ -312,7 +334,13 @@ export function MessageCopyButton(props: { text: string }) {
         variant="ghost-muted"
         aria-label="Copy message"
         disabled={clipboard.copied}
-        onClick={() => void clipboard.copy(props.text)}
+        onClick={() => {
+          if (props.html === undefined) {
+            void clipboard.copy(props.text)
+            return
+          }
+          void clipboard.copyHtml(props.text, props.html)
+        }}
       >
         <HugeiconsIcon
           icon={clipboard.copied ? CheckIcon : CopyIcon}

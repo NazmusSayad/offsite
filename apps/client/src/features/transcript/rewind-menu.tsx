@@ -40,6 +40,7 @@ import {
   useStore,
 } from '@/lib/store'
 import { errorMessage } from '@/lib/utils'
+import { messageImages } from './message-images'
 import { relative } from './tool-details'
 
 export type RewindTarget = {
@@ -195,18 +196,7 @@ async function editMessage(target: RewindTarget, mode: 'all' | 'chat') {
   if (selection === null || selection.sessionId === null) {
     return
   }
-  const sessionId = selection.sessionId
-  const images = await Promise.all(
-    target.images.map((image, index) =>
-      image.data === null
-        ? call(selection.machine, 'sessions.image', {
-            sessionId,
-            itemId: target.messageId,
-            index,
-          })
-        : { mediaType: image.mediaType, data: image.data }
-    )
-  )
+  const images = await messageImages(target.messageId, target.images)
   setDraft({ text: target.text, images })
   update({
     rewinding: { messageId: target.messageId, mode, first: target.first },
