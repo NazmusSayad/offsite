@@ -5,10 +5,9 @@ const list = new Intl.ListFormat('en', { type: 'conjunction' })
 
 type Activity = { label: string; detail: string; noun: string; plural?: string }
 
-function activity(
-  item: Exclude<WorkItem, { kind: 'reasoning' }>,
-  running: boolean
-): Activity {
+type ToolEntry = Exclude<WorkItem, { kind: 'reasoning' }>
+
+function activity(item: ToolEntry, running: boolean): Activity {
   switch (item.kind) {
     case 'command': {
       const { title, detail } = commandLabel(item)
@@ -117,13 +116,8 @@ export function activeWork(entries: WorkItem[]) {
     .at(-1)
 }
 
-export function activitySummary(entries: WorkItem[], live: boolean) {
-  const tools = entries.filter((item) => item.kind !== 'reasoning')
-  const active = live ? activeWork(entries) : undefined
-  if (active?.kind === 'reasoning') {
-    return 'Thinking'
-  }
-  const actions = tools.flatMap((tool): typeof tools => {
+function splitActions(tools: ToolEntry[]) {
+  return tools.flatMap((tool): ToolEntry[] => {
     if (
       tool.kind === 'command' &&
       tool.actions &&
@@ -134,6 +128,36 @@ export function activitySummary(entries: WorkItem[], live: boolean) {
     }
     return [tool]
   })
+}
+
+function countActions(actions: ToolEntry[]) {
+  const counts = new Map<string, { count: number; plural: string }>()
+  for (const action of actions) {
+    const { noun, plural } = activity(action, false)
+    const count = counts.get(noun)?.count ?? 0
+    counts.set(noun, { count: count + 1, plural: plural ?? noun + 's' })
+  }
+  return list.format(
+    Array.from(
+      counts,
+      ([noun, { count, plural }]) => count + ' ' + (count === 1 ? noun : plural)
+    )
+  )
+}
+
+export function activitySummary(entries: WorkItem[], live: boolean) {
+  const tools = entries.filter((item) => item.kind !== 'reasoning')
+  const active = live ? activeWork(entries) : undefined
+  if (active?.kind === 'reasoning') {
+    return 'Thinking'
+  }
+  if (active) {
+    const running = tools.filter((tool) => tool.status === 'running')
+    if (running.length > 1) {
+      return 'Running ' + countActions(splitActions(running))
+    }
+  }
+  const actions = splitActions(tools)
   const single = active ?? (actions.length === 1 ? actions[0] : undefined)
   if (single) {
     const { label, detail, noun } = activity(single, active !== undefined)
@@ -149,22 +173,10 @@ export function activitySummary(entries: WorkItem[], live: boolean) {
   if (tools.length === 0) {
     return live ? 'Thinking' : 'Thought'
   }
-  const counts = new Map<string, { count: number; plural: string }>()
-  for (const action of actions) {
-    const { noun, plural } = activity(action, false)
-    const count = counts.get(noun)?.count ?? 0
-    counts.set(noun, { count: count + 1, plural: plural ?? noun + 's' })
-  }
-  const summary = list.format(
-    Array.from(
-      counts,
-      ([noun, { count, plural }]) => count + ' ' + (count === 1 ? noun : plural)
-    )
-  )
   const failed = tools.filter((item) => item.status === 'failed').length
   const stopped = tools.filter((item) => item.status === 'stopped').length
   return [
-    summary,
+    countActions(actions),
     failed && failed + ' failed',
     stopped && stopped + ' stopped',
   ]
