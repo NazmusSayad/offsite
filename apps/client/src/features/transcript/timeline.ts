@@ -2,7 +2,6 @@ import type { Item } from '@offsite/core/items'
 import type { WorkItem } from '@/features/transcript/tool-details'
 import { outboxKey, placePrompts } from '@/lib/outbox-items'
 import type { PendingPrompt } from '@/lib/store'
-import { activeWork } from './activity-summary'
 import { distinctAgents } from './agent-items'
 
 export type UserItem = Extract<Item, { kind: 'user' }>
@@ -100,7 +99,7 @@ function finishSegment(
   }
   if (last?.kind === 'group') {
     last.live = true
-    if (activeWork(last.entries) !== undefined) {
+    if (last.entries.every((entry) => entry.kind === 'reasoning')) {
       return
     }
   }
