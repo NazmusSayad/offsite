@@ -62,18 +62,21 @@ export function copyPrompt(event: ClipboardEvent, key: string, text: string) {
     }
     files.push({ number: file.number, name: file.name, ...copy })
   }
+  event.preventDefault()
+  event.clipboardData.setData('text/plain', text)
+  event.clipboardData.setData(
+    'text/html',
+    promptHtml(text, { text, images: used.images, files })
+  )
+  return true
+}
+
+export function promptHtml(text: string, copied: CopiedPrompt) {
   const element = document.createElement('div')
   element.style.whiteSpace = 'pre-wrap'
   element.textContent = text
-  element.dataset.offsitePrompt = JSON.stringify({
-    text,
-    images: used.images,
-    files,
-  })
-  event.preventDefault()
-  event.clipboardData.setData('text/plain', text)
-  event.clipboardData.setData('text/html', element.outerHTML)
-  return true
+  element.dataset.offsitePrompt = JSON.stringify(copied)
+  return element.outerHTML
 }
 
 export function copiedPrompt(html: string) {
