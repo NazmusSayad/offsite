@@ -24,7 +24,7 @@ Offsite renders a Markdown image inline when its path points to an existing file
 ## Guidelines
 
 - Write a short label in the message text directly above each file, saying what it shows. Each file needs its own label, even when several files sit under one heading.
-- Do not delete a file you show in the chat. Offsite loads it from its path, so it stops rendering once deleted.
+- Do not show a file from a temporary folder like `/tmp`, and do not delete, move or rename a file after you show it. Offsite loads it from its path, so it stops rendering once the file is gone.
 - **Image**: When you make an image:
   - For a before and after, put both side by side in one image, zoomed in on the area that is the focus.
   - When it combines several versions, such as before and after or variants, write a label on the image above each version that names exactly what it shows, like "Before", "After" or the variant's name.
